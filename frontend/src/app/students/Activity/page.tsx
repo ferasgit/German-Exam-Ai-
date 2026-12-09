@@ -18,95 +18,55 @@ interface DictionaryWord {
   source?: string;
 }
 
-type Word = {
-  id: number;
-  german: string;
-  english: string;
-  article?: string;
-  plural?: string;
-  category: string;
-  level: "A1" | "A2" | "B1" | "B2" | "C1";
-  example: string;
-  exampleEnglish: string;
-  grammar: string;
-};
-
 type ActivitySection = "home" | "dictionary" | "cards" | "sprint";
 
-const WORDS: Word[] = [
-  { id: 1, german: "Haus", english: "house", article: "das", plural: "Häuser", category: "Noun", level: "A1", example: "Das Haus ist groß.", exampleEnglish: "The house is big.", grammar: "Neuter noun · Plural: Häuser" },
-  { id: 2, german: "Buch", english: "book", article: "das", plural: "Bücher", category: "Noun", level: "A1", example: "Ich lese ein Buch.", exampleEnglish: "I am reading a book.", grammar: "Neuter noun · Plural: Bücher" },
-  { id: 3, german: "Familie", english: "family", article: "die", plural: "Familien", category: "Noun", level: "A1", example: "Meine Familie ist nett.", exampleEnglish: "My family is kind.", grammar: "Feminine noun · Plural: Familien" },
-  { id: 4, german: "Freund", english: "friend (male)", article: "der", plural: "Freunde", category: "Noun", level: "A1", example: "Er ist mein Freund.", exampleEnglish: "He is my friend.", grammar: "Masculine noun · Plural: Freunde" },
-  { id: 5, german: "Wasser", english: "water", article: "das", category: "Noun", level: "A1", example: "Ich trinke Wasser.", exampleEnglish: "I drink water.", grammar: "Neuter noun · Usually uncountable" },
-  { id: 6, german: "Zeit", english: "time", article: "die", plural: "Zeiten", category: "Noun", level: "A1", example: "Ich habe heute Zeit.", exampleEnglish: "I have time today.", grammar: "Feminine noun · Plural: Zeiten" },
-  { id: 7, german: "gehen", english: "to go", category: "Verb", level: "A1", example: "Wir gehen nach Hause.", exampleEnglish: "We are going home.", grammar: "Irregular verb · geht · ging · ist gegangen" },
-  { id: 8, german: "machen", english: "to do / make", category: "Verb", level: "A1", example: "Was machst du heute?", exampleEnglish: "What are you doing today?", grammar: "Regular verb · macht · machte · hat gemacht" },
-  { id: 9, german: "lernen", english: "to learn", category: "Verb", level: "A1", example: "Ich lerne Deutsch.", exampleEnglish: "I am learning German.", grammar: "Regular verb · lernt · lernte · hat gelernt" },
-  { id: 10, german: "sprechen", english: "to speak", category: "Verb", level: "A1", example: "Sie spricht Deutsch.", exampleEnglish: "She speaks German.", grammar: "Irregular verb · spricht · sprach · hat gesprochen" },
-  { id: 11, german: "essen", english: "to eat", category: "Verb", level: "A1", example: "Wir essen zusammen.", exampleEnglish: "We eat together.", grammar: "Irregular verb · isst · aß · hat gegessen" },
-  { id: 12, german: "trinken", english: "to drink", category: "Verb", level: "A1", example: "Er trinkt Kaffee.", exampleEnglish: "He drinks coffee.", grammar: "Irregular verb · trinkt · trank · hat getrunken" },
-  { id: 13, german: "schön", english: "beautiful / nice", category: "Adjective", level: "A1", example: "Das ist ein schöner Tag.", exampleEnglish: "That is a beautiful day.", grammar: "Adjective · Comparative: schöner · Superlative: am schönsten" },
-  { id: 14, german: "klein", english: "small", category: "Adjective", level: "A1", example: "Der Hund ist klein.", exampleEnglish: "The dog is small.", grammar: "Adjective · Comparative: kleiner · Superlative: am kleinsten" },
-  { id: 15, german: "schnell", english: "fast / quickly", category: "Adjective", level: "A1", example: "Der Zug ist schnell.", exampleEnglish: "The train is fast.", grammar: "Adjective / adverb · Comparative: schneller" },
-  { id: 16, german: "heute", english: "today", category: "Adverb", level: "A1", example: "Heute arbeite ich nicht.", exampleEnglish: "I am not working today.", grammar: "Temporal adverb" },
-  { id: 17, german: "immer", english: "always", category: "Adverb", level: "A1", example: "Sie kommt immer pünktlich.", exampleEnglish: "She always arrives on time.", grammar: "Frequency adverb" },
-  { id: 18, german: "hier", english: "here", category: "Adverb", level: "A1", example: "Ich wohne hier.", exampleEnglish: "I live here.", grammar: "Adverb of place" },
-  { id: 19, german: "ich", english: "I", category: "Pronoun", level: "A1", example: "Ich heiße Anna.", exampleEnglish: "My name is Anna.", grammar: "Personal pronoun · Nominative · Accusative: mich · Dative: mir" },
-  { id: 20, german: "wir", english: "we", category: "Pronoun", level: "A1", example: "Wir lernen zusammen.", exampleEnglish: "We study together.", grammar: "Personal pronoun · Nominative · Accusative: uns · Dative: uns" },
-  { id: 21, german: "mit", english: "with", category: "Preposition", level: "A1", example: "Ich fahre mit dem Bus.", exampleEnglish: "I travel by bus.", grammar: "Preposition · Always takes the dative case" },
-  { id: 22, german: "für", english: "for", category: "Preposition", level: "A1", example: "Das Geschenk ist für dich.", exampleEnglish: "The present is for you.", grammar: "Preposition · Always takes the accusative case" },
-  { id: 23, german: "und", english: "and", category: "Conjunction", level: "A1", example: "Anna und Tom lernen Deutsch.", exampleEnglish: "Anna and Tom are learning German.", grammar: "Coordinating conjunction · Does not change normal word order" },
-  { id: 24, german: "aber", english: "but", category: "Conjunction", level: "A1", example: "Ich bin müde, aber glücklich.", exampleEnglish: "I am tired but happy.", grammar: "Coordinating conjunction" },
-  { id: 25, german: "der", english: "the (masculine)", category: "Article", level: "A1", example: "Der Mann ist freundlich.", exampleEnglish: "The man is friendly.", grammar: "Definite article · Masculine nominative" },
-  { id: 26, german: "ein", english: "a / an (masculine or neuter)", category: "Article", level: "A1", example: "Das ist ein Tisch.", exampleEnglish: "That is a table.", grammar: "Indefinite article · Masculine nominative / neuter nominative or accusative" },
-  { id: 27, german: "weil", english: "because", category: "Conjunction", level: "A2", example: "Ich lerne, weil ich eine Prüfung habe.", exampleEnglish: "I am studying because I have an exam.", grammar: "Subordinating conjunction · Finite verb moves to the end" },
-  { id: 28, german: "obwohl", english: "although", category: "Conjunction", level: "B1", example: "Obwohl es regnet, gehe ich spazieren.", exampleEnglish: "Although it is raining, I am going for a walk.", grammar: "Subordinating conjunction · Finite verb moves to the end" },
-  { id: 29, german: "Entscheidung", english: "decision", article: "die", plural: "Entscheidungen", category: "Noun", level: "B1", example: "Das war eine wichtige Entscheidung.", exampleEnglish: "That was an important decision.", grammar: "Feminine noun · Plural: Entscheidungen" },
-  { id: 30, german: "verbessern", english: "to improve", category: "Verb", level: "B1", example: "Ich möchte mein Deutsch verbessern.", exampleEnglish: "I want to improve my German.", grammar: "Regular verb · verbessert · verbesserte · hat verbessert" },
+const LEVELS = ["All", "A1", "A2", "B1", "B2", "C1"] as const;
+const CATEGORIES = [
+  "All",
+  "Noun",
+  "Verb",
+  "Adjective",
+  "Adverb",
+  "Pronoun",
+  "Preposition",
+  "Conjunction",
+  "Article",
 ];
-
-const SPRINT_WORDS = [
-  { noun: "Ausbildung", article: "die", translation: "Vocational Training" },
-  { noun: "Krankenhaus", article: "das", translation: "Hospital" },
-  { noun: "Beruf", article: "der", translation: "Profession" },
-  { noun: "Entscheidung", article: "die", translation: "Decision" },
-  { noun: "Haus", article: "das", translation: "House" },
-  { noun: "Freund", article: "der", translation: "Friend" },
-];
-
-const LEVELS = ["All", "A1", "A2", "B1", "B2"] as const;
-const CATEGORIES = ["All", "Noun", "Verb", "Adjective", "Adverb", "Pronoun", "Preposition", "Conjunction", "Article"];
 
 export default function ActivityPage() {
   const router = useRouter();
   const [section, setSection] = useState<ActivitySection>("home");
+
+  // Filters & Pagination
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState("All");
   const [category, setCategory] = useState("All");
   const [page, setPage] = useState(0);
-  const [flipped, setFlipped] = useState<number[]>([]);
-  const [favorites, setFavorites] = useState<number[]>([]);
-  const [known, setKnown] = useState<number[]>([]);
   const [showFavorites, setShowFavorites] = useState(false);
-  const [deck, setDeck] = useState<Word[]>(WORDS);
 
-  // Live MongoDB Dictionary State
-  const [dictWords, setDictWords] = useState<DictionaryWord[]>([]);
-  const [dictFavorites, setDictFavorites] = useState<string[]>([]);
-  const [dictLoading, setDictLoading] = useState(false);
-  const [dictError, setDictError] = useState<string | null>(null);
+  // Live MongoDB Data
+  const [words, setWords] = useState<DictionaryWord[]>([]);
+  const [deck, setDeck] = useState<DictionaryWord[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // User Progress (Persisted in localStorage)
+  const [flipped, setFlipped] = useState<string[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [known, setKnown] = useState<string[]>([]);
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
 
   // Article Sprint State
   const [sprintIndex, setSprintIndex] = useState(0);
   const [sprintXp, setSprintXp] = useState(0);
   const [sprintFeedback, setSprintFeedback] = useState<{ text: string; ok: boolean } | null>(null);
 
+  // Load saved progress from localStorage
   useEffect(() => {
     try {
-      setFavorites(JSON.parse(localStorage.getItem("german-activity-favorites") || "[]"));
-      setDictFavorites(JSON.parse(localStorage.getItem("german-dict-favorites") || "[]"));
-      setKnown(JSON.parse(localStorage.getItem("german-activity-known") || "[]"));
+      setFavorites(JSON.parse(localStorage.getItem("german-dict-favorites") || "[]"));
+      setKnown(JSON.parse(localStorage.getItem("german-dict-known") || "[]"));
+      setRecentSearches(JSON.parse(localStorage.getItem("german-dict-recent") || "[]"));
       setSprintXp(Number(localStorage.getItem("german-activity-xp") || "0"));
     } catch {
       // Ignore storage errors
@@ -114,34 +74,38 @@ export default function ActivityPage() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem("german-activity-favorites", JSON.stringify(favorites));
+    localStorage.setItem("german-dict-favorites", JSON.stringify(favorites));
   }, [favorites]);
 
   useEffect(() => {
-    localStorage.setItem("german-dict-favorites", JSON.stringify(dictFavorites));
-  }, [dictFavorites]);
+    localStorage.setItem("german-dict-known", JSON.stringify(known));
+  }, [known]);
 
   useEffect(() => {
-    localStorage.setItem("german-activity-known", JSON.stringify(known));
-  }, [known]);
+    localStorage.setItem("german-dict-recent", JSON.stringify(recentSearches));
+  }, [recentSearches]);
 
   useEffect(() => {
     localStorage.setItem("german-activity-xp", String(sprintXp));
   }, [sprintXp]);
 
-  // Live debounced fetch for MongoDB + Gemini Auto-Cache Dictionary
+  // Live debounced fetch from MongoDB + Gemini Auto-Cache
   useEffect(() => {
-    if (section !== "dictionary") return;
-
     const controller = new AbortController();
+    const delay = section === "dictionary" && query.trim() ? 500 : 0;
+
     const timer = setTimeout(async () => {
-      setDictLoading(true);
-      setDictError(null);
+      setLoading(true);
+      setError(null);
 
       try {
         const params = new URLSearchParams();
-        if (query.trim()) params.set("q", query.trim());
-        if (level !== "All") params.set("level", level);
+        if (section === "dictionary" && query.trim()) {
+          params.set("q", query.trim());
+        }
+        if (level !== "All") {
+          params.set("level", level);
+        }
 
         const res = await fetch(`/api/dictionary?${params.toString()}`, {
           signal: controller.signal,
@@ -150,15 +114,32 @@ export default function ActivityPage() {
         if (!res.ok) throw new Error("Failed to fetch dictionary");
 
         const data = await res.json();
-        setDictWords(data.words || []);
+        const fetched: DictionaryWord[] = data.words || [];
+        setWords(fetched);
+
+        // Sync flashcard deck when not reviewing a single pinned word
+        if (section !== "cards") {
+          setDeck(fetched);
+        } else if (deck.length === 0) {
+          setDeck(fetched);
+        }
+
+        // Save valid search term to Recent Searches
+        if (section === "dictionary" && query.trim() && fetched.length > 0) {
+          const term = query.trim();
+          setRecentSearches((prev) => {
+            const next = [term, ...prev.filter((item) => item.toLowerCase() !== term.toLowerCase())];
+            return next.slice(0, 7);
+          });
+        }
       } catch (err: any) {
         if (err.name !== "AbortError") {
-          setDictError("Could not load dictionary entries. Please try again.");
+          setError("Could not load words from database. Please try again.");
         }
       } finally {
-        setDictLoading(false);
+        setLoading(false);
       }
-    }, 500);
+    }, delay);
 
     return () => {
       clearTimeout(timer);
@@ -166,38 +147,45 @@ export default function ActivityPage() {
     };
   }, [section, query, level]);
 
+  // Filtered Dictionary List
   const filteredDict = useMemo(() => {
-    return dictWords.filter((word) => {
+    return words.filter((word) => {
       const matchesCategory =
         category === "All" ||
         word.partOfSpeech.toLowerCase() === category.toLowerCase() ||
         word.category.toLowerCase() === category.toLowerCase();
-      const matchesFav = !showFavorites || dictFavorites.includes(word._id);
+      const matchesFav = !showFavorites || favorites.includes(word._id);
       return matchesCategory && matchesFav;
     });
-  }, [dictWords, category, showFavorites, dictFavorites]);
+  }, [words, category, showFavorites, favorites]);
 
-  const cardWords = useMemo(
-    () =>
-      deck.filter(
-        (word) =>
-          (level === "All" || word.level === level) &&
-          (category === "All" || word.category === category) &&
-          (!showFavorites || favorites.includes(word.id))
-      ),
-    [deck, level, category, showFavorites, favorites]
-  );
+  // Filtered Flashcards
+  const cardWords = useMemo(() => {
+    return deck.filter((word) => {
+      const matchesLevel = level === "All" || word.level === level;
+      const matchesCategory =
+        category === "All" ||
+        word.partOfSpeech.toLowerCase() === category.toLowerCase() ||
+        word.category.toLowerCase() === category.toLowerCase();
+      const matchesFav = !showFavorites || favorites.includes(word._id);
+      return matchesLevel && matchesCategory && matchesFav;
+    });
+  }, [deck, level, category, showFavorites, favorites]);
 
   const pageCount = Math.max(1, Math.ceil(cardWords.length / 9));
   const pageWords = cardWords.slice(page * 9, page * 9 + 9);
 
-  const toggleFavorite = (id: number) =>
+  // Live Nouns for Article Sprint (only words with der/die/das)
+  const sprintWords = useMemo(
+    () => words.filter((w) => w.article === "der" || w.article === "die" || w.article === "das"),
+    [words]
+  );
+  const currentSprintWord = sprintWords[sprintIndex % Math.max(1, sprintWords.length)];
+
+  const toggleFavorite = (id: string) =>
     setFavorites((old) => (old.includes(id) ? old.filter((i) => i !== id) : [...old, id]));
 
-  const toggleDictFavorite = (id: string) =>
-    setDictFavorites((old) => (old.includes(id) ? old.filter((i) => i !== id) : [...old, id]));
-
-  const toggleKnown = (id: number) =>
+  const toggleKnown = (id: string) =>
     setKnown((old) => (old.includes(id) ? old.filter((i) => i !== id) : [...old, id]));
 
   const shuffleCards = () => {
@@ -207,16 +195,19 @@ export default function ActivityPage() {
   };
 
   const handleArticleGuess = (guess: string) => {
-    const current = SPRINT_WORDS[sprintIndex];
-    if (guess === current.article) {
+    if (!currentSprintWord) return;
+    if (guess === currentSprintWord.article) {
       setSprintFeedback({ text: "✅ +15 XP", ok: true });
       setSprintXp((prev) => prev + 15);
       setTimeout(() => {
         setSprintFeedback(null);
-        setSprintIndex((prev) => (prev + 1) % SPRINT_WORDS.length);
+        setSprintIndex((prev) => (prev + 1) % sprintWords.length);
       }, 800);
     } else {
-      setSprintFeedback({ text: `❌ ${current.article} ${current.noun}`, ok: false });
+      setSprintFeedback({
+        text: `❌ ${currentSprintWord.article} ${currentSprintWord.word}`,
+        ok: false,
+      });
     }
   };
 
@@ -228,27 +219,15 @@ export default function ActivityPage() {
     setPage(0);
     setShowFavorites(false);
     setFlipped([]);
-    setDeck(WORDS);
+    setDeck(words);
   };
 
-  const reviewDictWordAsFlashcard = (item: DictionaryWord) => {
-    const converted: Word = {
-      id: Date.now(),
-      german: item.word,
-      english: item.english,
-      article: item.article || undefined,
-      plural: item.plural || undefined,
-      category: item.partOfSpeech,
-      level: item.level,
-      example: item.exampleDe,
-      exampleEnglish: item.exampleEn,
-      grammar: `${item.partOfSpeech}${item.plural ? ` · Plural: ${item.plural}` : ""}`,
-    };
+  const reviewAsFlashcard = (item: DictionaryWord) => {
     setSection("cards");
     setLevel("All");
     setCategory("All");
     setShowFavorites(false);
-    setDeck([converted]);
+    setDeck([item]);
     setPage(0);
     setFlipped([]);
   };
@@ -301,7 +280,7 @@ export default function ActivityPage() {
         </button>
 
         <div className="a-sidebar-foot">
-          <span className="a-level-badge">A1 – B2</span>
+          <span className="a-level-badge">A1 – C1</span>
           <p>Daily drills, AI-powered dictionary, and unlimited XP.</p>
         </div>
       </aside>
@@ -326,7 +305,7 @@ export default function ActivityPage() {
                   Sharpen your German <span>every day.</span>
                 </h1>
                 <p>
-                  Look up words in the dictionary, flip flashcards for active recall, and earn unlimited XP in Article Sprint.
+                  Look up any German or English word, flip 3D flashcards for active recall, and earn unlimited XP in Article Sprint.
                 </p>
                 <button className="a-primary-btn" onClick={() => openSection("sprint")}>
                   Play Article Sprint &rarr;
@@ -335,15 +314,15 @@ export default function ActivityPage() {
 
               <div className="a-stats-grid">
                 <div className="a-stat-card">
-                  <strong>Live</strong>
-                  <span>AI Dictionary</span>
+                  <strong>{words.length}</strong>
+                  <span>Cached Words</span>
                 </div>
                 <div className="a-stat-card">
                   <strong>{known.length}</strong>
                   <span>Cards Mastered</span>
                 </div>
                 <div className="a-stat-card">
-                  <strong>{favorites.length + dictFavorites.length}</strong>
+                  <strong>{favorites.length}</strong>
                   <span>Saved Favourites</span>
                 </div>
                 <div className="a-stat-card">
@@ -363,7 +342,7 @@ export default function ActivityPage() {
                 <button className="a-tool-card" onClick={() => openSection("cards")}>
                   <span className="a-eyebrow">Active Recall</span>
                   <h3>Flashcards</h3>
-                  <p>Flip German vocabulary cards, shuffle the deck, and mark mastered words.</p>
+                  <p>Flip live 3D German vocabulary cards from MongoDB, shuffle the deck, and mark mastered words.</p>
                   <span className="a-card-link">Start Flashcards &rarr;</span>
                 </button>
 
@@ -382,7 +361,27 @@ export default function ActivityPage() {
               <div className="a-page-head">
                 <span className="a-eyebrow">Word Explorer</span>
                 <h1>German Dictionary</h1>
-                <p>Search any German or English word</p>
+
+                {/* Recent Searches Pill Bar */}
+                <div className="a-recent-bar">
+                  <span className="a-recent-label">Recent searches:</span>
+                  {recentSearches.length > 0 ? (
+                    <div className="a-recent-pills">
+                      {recentSearches.map((term) => (
+                        <button
+                          key={term}
+                          type="button"
+                          className="a-recent-pill"
+                          onClick={() => setQuery(term)}
+                        >
+                          {term}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="a-recent-empty">Type a word below to start your history</span>
+                  )}
+                </div>
               </div>
 
               <div className="a-filter-bar">
@@ -412,15 +411,15 @@ export default function ActivityPage() {
 
               <div className="a-toolbar">
                 <span>
-                  {dictLoading
+                  {loading
                     ? "Searching dictionary..."
                     : `${filteredDict.length} ${filteredDict.length === 1 ? "entry" : "entries"} found`}
                 </span>
               </div>
 
-              {dictError && <div className="a-empty">{dictError}</div>}
+              {error && <div className="a-empty">{error}</div>}
 
-              {!dictError && !dictLoading && filteredDict.length > 0 && (
+              {!error && !loading && filteredDict.length > 0 && (
                 <div className="a-dict-list">
                   {filteredDict.map((word) => (
                     <article className="a-dict-row" key={word._id}>
@@ -438,11 +437,11 @@ export default function ActivityPage() {
                       </div>
 
                       <button
-                        className={`a-heart ${dictFavorites.includes(word._id) ? "hearted" : ""}`}
-                        onClick={() => toggleDictFavorite(word._id)}
+                        className={`a-heart ${favorites.includes(word._id) ? "hearted" : ""}`}
+                        onClick={() => toggleFavorite(word._id)}
                         aria-label="Toggle favourite"
                       >
-                        {dictFavorites.includes(word._id) ? "♥" : "♡"}
+                        {favorites.includes(word._id) ? "♥" : "♡"}
                       </button>
 
                       <details className="a-details">
@@ -454,7 +453,7 @@ export default function ActivityPage() {
                           <p><b>English:</b> {word.exampleEn}</p>
                           <button
                             className="a-mini-btn"
-                            onClick={() => reviewDictWordAsFlashcard(word)}
+                            onClick={() => reviewAsFlashcard(word)}
                           >
                             Review as Flashcard &rarr;
                           </button>
@@ -465,7 +464,7 @@ export default function ActivityPage() {
                 </div>
               )}
 
-              {!dictError && !dictLoading && filteredDict.length === 0 && (
+              {!error && !loading && filteredDict.length === 0 && (
                 <div className="a-empty">
                   No matching words found. Type any German or English word to look it up.
                 </div>
@@ -478,7 +477,7 @@ export default function ActivityPage() {
               <div className="a-page-head">
                 <span className="a-eyebrow">Active Recall</span>
                 <h1>Flashcards</h1>
-                <p>Click any card to reveal its English meaning.</p>
+                <p>Click any card to flip it in 3D and reveal its English meaning.</p>
               </div>
 
               <div className="a-filter-bar">
@@ -523,55 +522,65 @@ export default function ActivityPage() {
               </div>
 
               <div className="a-toolbar">
-                <span>{cardWords.length} cards in deck</span>
+                <span>{loading ? "Loading deck..." : `${cardWords.length} cards in deck`}</span>
                 <span>{known.length} mastered</span>
               </div>
 
               {pageWords.length > 0 ? (
                 <div className="a-flash-grid">
                   {pageWords.map((word) => {
-                    const isFlipped = flipped.includes(word.id);
+                    const isFlipped = flipped.includes(word._id);
                     return (
-                      <div className={`a-flash-card ${isFlipped ? "flipped" : ""}`} key={word.id}>
-                        <button
-                          className="a-flip-btn"
+                      <div className="a-flash-card" key={word._id}>
+                        <div
+                          className="a-flip-scene"
                           onClick={() =>
                             setFlipped((old) =>
-                              old.includes(word.id) ? old.filter((id) => id !== word.id) : [...old, word.id]
+                              old.includes(word._id)
+                                ? old.filter((id) => id !== word._id)
+                                : [...old, word._id]
                             )
                           }
                         >
-                          <span className="a-flash-top">
-                            <span>{word.level}</span>
-                            <span>{word.category}</span>
-                          </span>
-                          <span className="a-flash-word">
-                            {isFlipped ? (
-                              word.english
-                            ) : (
-                              <>
+                          <div className={`a-flip-inner ${isFlipped ? "is-flipped" : ""}`}>
+                            {/* Front Face (German) */}
+                            <div className="a-flip-face a-flip-front">
+                              <span className="a-flash-top">
+                                <span>{word.level}</span>
+                                <span>{word.partOfSpeech}</span>
+                              </span>
+                              <span className="a-flash-word">
                                 {word.article && <small>{word.article}</small>}
-                                {word.german}
-                              </>
-                            )}
-                          </span>
-                          <span className="a-flip-hint">
-                            {isFlipped ? "Click for German" : "Click to reveal"}
-                          </span>
-                        </button>
+                                {word.word}
+                              </span>
+                              <span className="a-flip-hint">Click to flip</span>
+                            </div>
+
+                            {/* Back Face (English + Example) */}
+                            <div className="a-flip-face a-flip-back">
+                              <span className="a-flash-top">
+                                <span>{word.level}</span>
+                                <span>{word.category}</span>
+                              </span>
+                              <span className="a-flash-word">{word.english}</span>
+                              <span className="a-flip-example">{word.exampleDe}</span>
+                              <span className="a-flip-hint">Click for German</span>
+                            </div>
+                          </div>
+                        </div>
 
                         <div className="a-flash-actions">
                           <button
-                            onClick={() => toggleFavorite(word.id)}
-                            className={favorites.includes(word.id) ? "hearted" : ""}
+                            onClick={() => toggleFavorite(word._id)}
+                            className={favorites.includes(word._id) ? "hearted" : ""}
                           >
-                            {favorites.includes(word.id) ? "♥ Saved" : "♡ Save"}
+                            {favorites.includes(word._id) ? "♥ Saved" : "♡ Save"}
                           </button>
                           <button
-                            onClick={() => toggleKnown(word.id)}
-                            className={known.includes(word.id) ? "known" : ""}
+                            onClick={() => toggleKnown(word._id)}
+                            className={known.includes(word._id) ? "known" : ""}
                           >
-                            {known.includes(word.id) ? "✓ Known" : "Mark Known"}
+                            {known.includes(word._id) ? "✓ Known" : "Mark Known"}
                           </button>
                         </div>
                       </div>
@@ -579,7 +588,9 @@ export default function ActivityPage() {
                   })}
                 </div>
               ) : (
-                <div className="a-empty">No cards match these filters.</div>
+                <div className="a-empty">
+                  No cards yet. Search words in the German Dictionary to automatically build your deck.
+                </div>
               )}
 
               <div className="a-pagination">
@@ -616,35 +627,45 @@ export default function ActivityPage() {
                 <p>Pick the right German article to build muscle memory. No exam tokens required.</p>
               </div>
 
-              <div className="a-sprint-card">
-                <div className="a-sprint-meta">
-                  <span>
-                    Word {sprintIndex + 1} of {SPRINT_WORDS.length}
-                  </span>
-                  <span className="a-sprint-xp">{sprintXp} XP</span>
-                </div>
+              {currentSprintWord ? (
+                <div className="a-sprint-card">
+                  <div className="a-sprint-meta">
+                    <span>
+                      Word {(sprintIndex % sprintWords.length) + 1} of {sprintWords.length}
+                    </span>
+                    <span className="a-sprint-xp">{sprintXp} XP</span>
+                  </div>
 
-                <div className="a-sprint-prompt">
-                  <p className="a-sprint-noun">___ {SPRINT_WORDS[sprintIndex].noun}</p>
-                  <p className="a-sprint-en">{SPRINT_WORDS[sprintIndex].translation}</p>
-                </div>
+                  <div className="a-sprint-prompt">
+                    <p className="a-sprint-noun">___ {currentSprintWord.word}</p>
+                    <p className="a-sprint-en">{currentSprintWord.english}</p>
+                  </div>
 
-                <div className={`a-sprint-feedback ${sprintFeedback ? (sprintFeedback.ok ? "ok" : "err") : ""}`}>
-                  {sprintFeedback?.text}
-                </div>
+                  <div
+                    className={`a-sprint-feedback ${
+                      sprintFeedback ? (sprintFeedback.ok ? "ok" : "err") : ""
+                    }`}
+                  >
+                    {sprintFeedback?.text}
+                  </div>
 
-                <div className="a-sprint-buttons">
-                  {["der", "die", "das"].map((art) => (
-                    <button
-                      key={art}
-                      className="a-sprint-btn"
-                      onClick={() => handleArticleGuess(art)}
-                    >
-                      {art}
-                    </button>
-                  ))}
+                  <div className="a-sprint-buttons">
+                    {["der", "die", "das"].map((art) => (
+                      <button
+                        key={art}
+                        className="a-sprint-btn"
+                        onClick={() => handleArticleGuess(art)}
+                      >
+                        {art}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="a-empty">
+                  No nouns in your database yet. Search a few German nouns (like Krankenhaus, Beruf, Ausbildung) in the Dictionary to unlock Article Sprint.
+                </div>
+              )}
             </>
           )}
         </div>
