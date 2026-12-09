@@ -4,6 +4,20 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import "./Activity.css";
 
+interface DictionaryWord {
+  _id: string;
+  word: string;
+  article?: "der" | "die" | "das" | null;
+  plural?: string | null;
+  partOfSpeech: string;
+  english: string;
+  level: "A1" | "A2" | "B1" | "B2" | "C1";
+  category: string;
+  exampleDe: string;
+  exampleEn: string;
+  source?: string;
+}
+
 type Word = {
   id: number;
   german: string;
@@ -11,7 +25,7 @@ type Word = {
   article?: string;
   plural?: string;
   category: string;
-  level: "A1" | "A2" | "B1";
+  level: "A1" | "A2" | "B1" | "B2" | "C1";
   example: string;
   exampleEnglish: string;
   grammar: string;
@@ -61,7 +75,7 @@ const SPRINT_WORDS = [
   { noun: "Freund", article: "der", translation: "Friend" },
 ];
 
-const LEVELS = ["All", "A1", "A2", "B1"] as const;
+const LEVELS = ["All", "A1", "A2", "B1", "B2"] as const;
 const CATEGORIES = ["All", "Noun", "Verb", "Adjective", "Adverb", "Pronoun", "Preposition", "Conjunction", "Article"];
 
 export default function ActivityPage() {
@@ -77,6 +91,12 @@ export default function ActivityPage() {
   const [showFavorites, setShowFavorites] = useState(false);
   const [deck, setDeck] = useState<Word[]>(WORDS);
 
+  // Live MongoDB Dictionary State
+  const [dictWords, setDictWords] = useState<DictionaryWord[]>([]);
+  const [dictFavorites, setDictFavorites] = useState<string[]>([]);
+  const [dictLoading, setDictLoading] = useState(false);
+  const [dictError, setDictError] = useState<string | null>(null);
+
   // Article Sprint State
   const [sprintIndex, setSprintIndex] = useState(0);
   const [sprintXp, setSprintXp] = useState(0);
@@ -85,6 +105,7 @@ export default function ActivityPage() {
   useEffect(() => {
     try {
       setFavorites(JSON.parse(localStorage.getItem("german-activity-favorites") || "[]"));
+      setDictFavorites(JSON.parse(localStorage.getItem("german-dict-favorites") || "[]"));
       setKnown(JSON.parse(localStorage.getItem("german-activity-known") || "[]"));
       setSprintXp(Number(localStorage.getItem("german-activity-xp") || "0"));
     } catch {
@@ -97,6 +118,10 @@ export default function ActivityPage() {
   }, [favorites]);
 
   useEffect(() => {
+    localStorage.setItem("german-dict-favorites", JSON.stringify(dictFavorites));
+  }, [dictFavorites]);
+
+  useEffect(() => {
     localStorage.setItem("german-activity-known", JSON.stringify(known));
   }, [known]);
 
@@ -104,19 +129,53 @@ export default function ActivityPage() {
     localStorage.setItem("german-activity-xp", String(sprintXp));
   }, [sprintXp]);
 
-  const filtered = useMemo(
-    () =>
-      WORDS.filter((word) => {
-        const text = `${word.german} ${word.english} ${word.article || ""}`.toLowerCase();
-        return (
-          text.includes(query.toLowerCase()) &&
-          (level === "All" || word.level === level) &&
-          (category === "All" || word.category === category) &&
-          (!showFavorites || favorites.includes(word.id))
-        );
-      }),
-    [query, level, category, showFavorites, favorites]
-  );
+  // Live debounced fetch for MongoDB + Gemini Auto-Cache Dictionary
+  useEffect(() => {
+    if (section !== "dictionary") return;
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setDictLoading(true);
+      setDictError(null);
+
+      try {
+        const params = new URLSearchParams();
+        if (query.trim()) params.set("q", query.trim());
+        if (level !== "All") params.set("level", level);
+
+        const res = await fetch(`/api/dictionary?${params.toString()}`, {
+          signal: controller.signal,
+        });
+
+        if (!res.ok) throw new Error("Failed to fetch dictionary");
+
+        const data = await res.json();
+        setDictWords(data.words || []);
+      } catch (err: any) {
+        if (err.name !== "AbortError") {
+          setDictError("Could not load dictionary entries. Please try again.");
+        }
+      } finally {
+        setDictLoading(false);
+      }
+    }, 500);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [section, query, level]);
+
+  const filteredDict = useMemo(() => {
+    return dictWords.filter((word) => {
+      const matchesCategory =
+        category === "All" ||
+        word.partOfSpeech.toLowerCase() === category.toLowerCase() ||
+        word.category.toLowerCase() === category.toLowerCase();
+      const matchesFav = !showFavorites || dictFavorites.includes(word._id);
+      return matchesCategory && matchesFav;
+    });
+  }, [dictWords, category, showFavorites, dictFavorites]);
 
   const cardWords = useMemo(
     () =>
@@ -134,6 +193,9 @@ export default function ActivityPage() {
 
   const toggleFavorite = (id: number) =>
     setFavorites((old) => (old.includes(id) ? old.filter((i) => i !== id) : [...old, id]));
+
+  const toggleDictFavorite = (id: string) =>
+    setDictFavorites((old) => (old.includes(id) ? old.filter((i) => i !== id) : [...old, id]));
 
   const toggleKnown = (id: number) =>
     setKnown((old) => (old.includes(id) ? old.filter((i) => i !== id) : [...old, id]));
@@ -167,6 +229,28 @@ export default function ActivityPage() {
     setShowFavorites(false);
     setFlipped([]);
     setDeck(WORDS);
+  };
+
+  const reviewDictWordAsFlashcard = (item: DictionaryWord) => {
+    const converted: Word = {
+      id: Date.now(),
+      german: item.word,
+      english: item.english,
+      article: item.article || undefined,
+      plural: item.plural || undefined,
+      category: item.partOfSpeech,
+      level: item.level,
+      example: item.exampleDe,
+      exampleEnglish: item.exampleEn,
+      grammar: `${item.partOfSpeech}${item.plural ? ` · Plural: ${item.plural}` : ""}`,
+    };
+    setSection("cards");
+    setLevel("All");
+    setCategory("All");
+    setShowFavorites(false);
+    setDeck([converted]);
+    setPage(0);
+    setFlipped([]);
   };
 
   const sectionTitle =
@@ -217,8 +301,8 @@ export default function ActivityPage() {
         </button>
 
         <div className="a-sidebar-foot">
-          <span className="a-level-badge">A1 – B1</span>
-          <p>Daily drills, vocabulary lookup, and unlimited XP.</p>
+          <span className="a-level-badge">A1 – B2</span>
+          <p>Daily drills, AI-powered dictionary, and unlimited XP.</p>
         </div>
       </aside>
 
@@ -251,15 +335,15 @@ export default function ActivityPage() {
 
               <div className="a-stats-grid">
                 <div className="a-stat-card">
-                  <strong>{WORDS.length}</strong>
-                  <span>Dictionary Words</span>
+                  <strong>Live</strong>
+                  <span>AI Dictionary</span>
                 </div>
                 <div className="a-stat-card">
                   <strong>{known.length}</strong>
                   <span>Cards Mastered</span>
                 </div>
                 <div className="a-stat-card">
-                  <strong>{favorites.length}</strong>
+                  <strong>{favorites.length + dictFavorites.length}</strong>
                   <span>Saved Favourites</span>
                 </div>
                 <div className="a-stat-card">
@@ -272,7 +356,7 @@ export default function ActivityPage() {
                 <button className="a-tool-card" onClick={() => openSection("dictionary")}>
                   <span className="a-eyebrow">Word Explorer</span>
                   <h3>German Dictionary</h3>
-                  <p>Search German or English words, study grammar rules, and save favourites.</p>
+                  <p>Search any German or English word with instant AI-cached meanings, CEFR levels, and examples.</p>
                   <span className="a-card-link">Open Dictionary &rarr;</span>
                 </button>
 
@@ -298,7 +382,7 @@ export default function ActivityPage() {
               <div className="a-page-head">
                 <span className="a-eyebrow">Word Explorer</span>
                 <h1>German Dictionary</h1>
-                <p>Search by German word or English meaning.</p>
+                <p>Search any German or English word</p>
               </div>
 
               <div className="a-filter-bar">
@@ -306,7 +390,7 @@ export default function ActivityPage() {
                   className="a-input"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search German or English..."
+                  placeholder="Search German or English (e.g. Krankenhaus)..."
                 />
                 <select className="a-select" value={level} onChange={(e) => setLevel(e.target.value)}>
                   {LEVELS.map((x) => (
@@ -327,48 +411,50 @@ export default function ActivityPage() {
               </div>
 
               <div className="a-toolbar">
-                <span>{filtered.length} entries found</span>
+                <span>
+                  {dictLoading
+                    ? "Searching dictionary..."
+                    : `${filteredDict.length} ${filteredDict.length === 1 ? "entry" : "entries"} found`}
+                </span>
               </div>
 
-              {filtered.length > 0 ? (
+              {dictError && <div className="a-empty">{dictError}</div>}
+
+              {!dictError && !dictLoading && filteredDict.length > 0 && (
                 <div className="a-dict-list">
-                  {filtered.map((word) => (
-                    <article className="a-dict-row" key={word.id}>
+                  {filteredDict.map((word) => (
+                    <article className="a-dict-row" key={word._id}>
                       <div>
                         <div className="a-word-title">
                           {word.article && <span className="a-article">{word.article}</span>}
-                          {word.german}
+                          {word.word}
                         </div>
                         <div className="a-word-en">{word.english}</div>
                       </div>
 
                       <div className="a-tags">
                         <span className="a-tag level">{word.level}</span>
-                        <span className="a-tag">{word.category}</span>
+                        <span className="a-tag">{word.partOfSpeech}</span>
                       </div>
 
                       <button
-                        className={`a-heart ${favorites.includes(word.id) ? "hearted" : ""}`}
-                        onClick={() => toggleFavorite(word.id)}
+                        className={`a-heart ${dictFavorites.includes(word._id) ? "hearted" : ""}`}
+                        onClick={() => toggleDictFavorite(word._id)}
                         aria-label="Toggle favourite"
                       >
-                        {favorites.includes(word.id) ? "♥" : "♡"}
+                        {dictFavorites.includes(word._id) ? "♥" : "♡"}
                       </button>
 
                       <details className="a-details">
                         <summary>Study details</summary>
                         <div className="a-detail-box">
-                          <p><b>Grammar:</b> {word.grammar}</p>
+                          <p><b>Category:</b> {word.category}</p>
                           {word.plural && <p><b>Plural:</b> {word.plural}</p>}
-                          <p><b>Example:</b> {word.example}</p>
-                          <p><b>English:</b> {word.exampleEnglish}</p>
+                          <p><b>Example:</b> {word.exampleDe}</p>
+                          <p><b>English:</b> {word.exampleEn}</p>
                           <button
                             className="a-mini-btn"
-                            onClick={() => {
-                              setSection("cards");
-                              setDeck(WORDS.filter((w) => w.id === word.id));
-                              setPage(0);
-                            }}
+                            onClick={() => reviewDictWordAsFlashcard(word)}
                           >
                             Review as Flashcard &rarr;
                           </button>
@@ -377,8 +463,12 @@ export default function ActivityPage() {
                     </article>
                   ))}
                 </div>
-              ) : (
-                <div className="a-empty">No matching words found. Try another search or filter.</div>
+              )}
+
+              {!dictError && !dictLoading && filteredDict.length === 0 && (
+                <div className="a-empty">
+                  No matching words found. Type any German or English word to look it up.
+                </div>
               )}
             </>
           )}
