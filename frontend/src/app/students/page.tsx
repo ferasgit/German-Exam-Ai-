@@ -13,22 +13,12 @@ export default function StudentHubPage() {
   const [activeReport, setActiveReport] = useState<ReportTab>("b2-exam");
   const [tokens, setTokens] = useState(8);
   const [xp] = useState(1450);
-  const [showTokenConfirm, setShowTokenConfirm] = useState(false);
 
-  const handleStartExam = () => {
-    setTokens((t) => Math.max(0, t - 1));
-    router.push("/exam");
-  };
 
   const openMistakes = (e: React.MouseEvent) => {
     e.stopPropagation();
     setActiveTab("analytics");
     setActiveReport("b2-exam");
-  };
-
-  const openTokenModal = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setShowTokenConfirm(true);
   };
 
   return (
@@ -195,7 +185,7 @@ export default function StudentHubPage() {
               <div className="exam-actions">
                 <button
                   type="button"
-                  onClick={() => setShowTokenConfirm(true)}
+                  onClick={() => router.push("/exam/Mode")}
                   className="btn-primary"
                 >
                   Launch Exam (1 🎟️)
@@ -347,27 +337,6 @@ export default function StudentHubPage() {
           </div>
         )}
       </main>
-
-      {/* TOKEN CONFIRMATION MODAL */}
-      {showTokenConfirm && (
-        <div className="modal-backdrop">
-          <div className="modal-box">
-            <h3 className="section-title">🎟️ Use 1 Exam Token?</h3>
-            <p className="portal-desc" style={{ marginTop: "10px" }}>
-              This will start a full 8-stage live voice simulation. You have{" "}
-              <strong>{tokens} tokens</strong> remaining this month.
-            </p>
-            <div className="modal-actions">
-              <button onClick={() => setShowTokenConfirm(false)} className="btn-secondary">
-                Cancel
-              </button>
-              <button onClick={handleStartExam} className="btn-primary">
-                Enter Exam Room &rarr;
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
