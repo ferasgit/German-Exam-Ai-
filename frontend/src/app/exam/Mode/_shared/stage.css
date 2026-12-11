@@ -1,0 +1,334 @@
+/* =========================================
+   EXAM STAGE SELECTOR — A1 / A2 / B1 / B2
+   Plain CSS, every class starts with "st-"
+   ========================================= */
+
+.st-shell {
+  --bg-page: #07090e;
+  --bg-surface: #0b0e17;
+  --bg-elevated: #121622;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text-primary: #f5f5f5;
+  --text-secondary: #9ca3af;
+  --text-muted: #6b7280;
+
+  min-height: 100vh;
+  background: var(--bg-page);
+  color: var(--text-primary);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+.st-shell * {
+  box-sizing: border-box;
+}
+
+/* ---------- TOP BAR ---------- */
+.st-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(7, 9, 14, 0.85);
+  backdrop-filter: blur(16px);
+}
+
+.st-topbar-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.st-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.st-brand-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #fbbf24, #f97316);
+  color: #000;
+  font-weight: 900;
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.22);
+}
+
+.st-brand-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1.2;
+}
+
+.st-brand-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.st-back {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-decoration: none;
+  border: 1px solid var(--border-subtle);
+  padding: 8px 14px;
+  border-radius: 10px;
+  transition: all 0.2s ease;
+}
+
+.st-back:hover {
+  color: #fff;
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* ---------- MAIN ---------- */
+.st-main {
+  flex: 1;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 48px 24px 64px;
+}
+
+.st-hero {
+  text-align: center;
+  max-width: 640px;
+  margin: 0 auto 44px;
+}
+
+.st-eyebrow {
+  font-size: 10px;
+  font-family: monospace;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-weight: 800;
+  color: #fbbf24;
+}
+
+.st-title {
+  font-size: clamp(28px, 4vw, 40px);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  margin: 10px 0 12px;
+  line-height: 1.1;
+}
+
+.st-subtitle {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+/* ---------- CARD GRID ---------- */
+.st-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+}
+
+.st-card {
+  --card-accent: #fbbf24;
+  --card-accent-soft: rgba(251, 191, 36, 0.12);
+  --card-accent-border: rgba(251, 191, 36, 0.45);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 380px;
+  padding: 26px 22px;
+  border-radius: 26px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: inherit;
+  text-decoration: none;
+  overflow: hidden;
+  transition: transform 0.3s ease, border-color 0.3s ease, background 0.3s ease, box-shadow 0.3s ease;
+}
+
+.st-card.is-ready {
+  cursor: pointer;
+}
+
+.st-card.is-ready:hover,
+.st-card.is-ready:focus-visible {
+  transform: translateY(-6px);
+  border-color: var(--card-accent-border);
+  background: linear-gradient(160deg, var(--card-accent-soft) 0%, var(--bg-surface) 70%);
+  box-shadow: 0 20px 50px var(--card-accent-soft);
+  outline: none;
+}
+
+.st-card.is-locked {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.st-card.accent-a1 {
+  --card-accent: #34d399;
+  --card-accent-soft: rgba(52, 211, 153, 0.14);
+  --card-accent-border: rgba(52, 211, 153, 0.5);
+}
+
+.st-card.accent-a2 {
+  --card-accent: #38bdf8;
+  --card-accent-soft: rgba(56, 189, 248, 0.14);
+  --card-accent-border: rgba(56, 189, 248, 0.5);
+}
+
+.st-card.accent-b1 {
+  --card-accent: #fbbf24;
+  --card-accent-soft: rgba(251, 191, 36, 0.14);
+  --card-accent-border: rgba(251, 191, 36, 0.5);
+}
+
+.st-card.accent-b2 {
+  --card-accent: #a78bfa;
+  --card-accent-soft: rgba(167, 139, 250, 0.14);
+  --card-accent-border: rgba(167, 139, 250, 0.5);
+}
+
+.st-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.st-level-tag {
+  font-size: 10px;
+  font-family: monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 8px;
+  color: var(--card-accent);
+  background: var(--card-accent-soft);
+  border: 1px solid var(--card-accent-border);
+}
+
+.st-status {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.st-status.ready {
+  color: var(--card-accent);
+}
+
+.st-level-big {
+  font-size: 68px;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: var(--card-accent);
+  margin: 4px 0 10px;
+}
+
+.st-card-name {
+  font-size: 18px;
+  font-weight: 800;
+  margin: 0 0 8px;
+  color: #fff;
+}
+
+.st-card-desc {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  margin: 0 0 18px;
+}
+
+.st-meta {
+  list-style: none;
+  margin: 0 0 auto;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.st-meta li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.st-meta li::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--card-accent);
+  flex-shrink: 0;
+}
+
+.st-card-foot {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.st-card.is-ready .st-card-foot {
+  color: var(--card-accent);
+}
+
+.st-arrow {
+  transition: transform 0.3s ease;
+}
+
+.st-card.is-ready:hover .st-arrow {
+  transform: translateX(5px);
+}
+
+.st-note {
+  margin: 36px auto 0;
+  max-width: 560px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+/* ---------- RESPONSIVE ---------- */
+@media (max-width: 1100px) {
+  .st-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .st-grid {
+    grid-template-columns: 1fr;
+  }
+  .st-card {
+    min-height: 0;
+  }
+  .st-main {
+    padding: 32px 16px 48px;
+  }
+}
