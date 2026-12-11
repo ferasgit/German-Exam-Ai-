@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 type Tab = "overview" | "institutes" | "developers";
@@ -32,6 +32,24 @@ export default function FayAdminDashboardPage() {
 
   // Placeholder until connected to GET /api/admin/institutes
   const [institutes, setInstitutes] = useState<InstituteRow[]>([]);
+
+  useEffect(() => {
+  const loadInstitutes = async () => {
+    try {
+      const res = await fetch("/api/admin/institutes");
+      if (res.status === 401) {
+        router.push("/login/fayAdmin");
+        return;
+      }
+      if (!res.ok) return;
+      const data = await res.json();
+      setInstitutes(data.institutes || []);
+    } catch {
+      // Ignore network errors
+    }
+  };
+  loadInstitutes();
+}, [router]);
 
   const handleCreateInstitute = async (e: React.FormEvent) => {
     e.preventDefault();
