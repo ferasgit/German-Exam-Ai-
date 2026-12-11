@@ -45,12 +45,6 @@ export default function StudentHubPage() {
                   </svg>
                   <span>{xp} XP</span>
                 </div>
-                <div onClick={() => setShowTokenConfirm(true)} className="metric-pill tokens">
-                  <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
-                  </svg>
-                  <span>{tokens} Tokens</span>
-                </div>
               </div>
             </div>
           </div>
@@ -158,7 +152,9 @@ export default function StudentHubPage() {
             </div>
 
             {/* CARD 3: EXAM SIMULATOR */}
-            <div className="portal-card theme-exam">
+            <div className="portal-card theme-exam"
+              onClick={() => router.push("/exam/Mode")}>
+              
               <div className="portal-top">
                 <span className="portal-badge">B1 / B2 Live AI</span>
                 <span className="portal-arrow">&rarr;</span>
@@ -166,7 +162,7 @@ export default function StudentHubPage() {
 
               <div
                 className="portal-image-wrap"
-                onClick={() => setShowTokenConfirm(true)}
+              onClick={() => router.push("/exam/Mode")}
               >
                 <img
                   src="/images/exam-card.png"
@@ -180,26 +176,6 @@ export default function StudentHubPage() {
                 <p className="portal-desc">
                   Enter the 8-stage live voice simulation with AI Examiner Rachel under real exam timing and scoring.
                 </p>
-              </div>
-
-              <div className="exam-actions">
-                <button
-                  type="button"
-                  onClick={() => router.push("/exam/Mode")}
-                  className="btn-primary"
-                >
-                  Launch Exam (1 🎟️)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab("analytics");
-                    setActiveReport("b2-exam");
-                  }}
-                  className="btn-secondary"
-                >
-                  Recent Mistakes &rarr;
-                </button>
               </div>
             </div>
           </div>
