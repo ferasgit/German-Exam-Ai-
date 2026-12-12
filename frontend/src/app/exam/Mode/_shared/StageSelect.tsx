@@ -1,12 +1,6 @@
 "use client";
 
-/**
- * Shared level picker (A1 / A2 / B1 / B2) used by both exam boards:
- *   Mode/Goethe/Stages/page.tsx
- *   Mode/Telc/Stages/page.tsx
- * The folder name starts with "_" so Next.js does not treat it as a route.
- */
-
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import "./stage.css";
@@ -17,7 +11,6 @@ export type StageLevel = {
   name: string;
   description: string;
   meta: string[];
-  ready: boolean; // set to true when the page for that level is built
 };
 
 type Props = {
@@ -51,6 +44,59 @@ function saveTickets(n: number) {
 }
 
 export default function StageSelect({ boardName, backHref, backLabel, levels }: Props) {
+  const router = useRouter();
+
+  const [tickets, setTickets] = useState(TOTAL_TICKETS);
+  const [pending, setPending] = useState<StageLevel | null>(null); // level waiting for confirmation
+  const [launching, setLaunching] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const launchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // read the saved ticket count once the page has loaded in the browser
+  useEffect(() => {
+    setTickets(readTickets());
+  }, []);
+
+  // stop the timer if the page is closed early
+  useEffect(() => {
+    return () => {
+      if (launchTimer.current) clearTimeout(launchTimer.current);
+    };
+  }, []);
+
+  // Escape key closes the confirmation
+  useEffect(() => {
+    if (!pending) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPending(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pending]);
+
+  function askToLaunch(level: StageLevel) {
+    if (launching) return;
+    setPending(level);
+  }
+
+  function confirmLaunch() {
+    if (!pending || launching || tickets < 1) return;
+
+    const target = pending;
+    const left = tickets - 1;
+
+    setLaunching(true);
+    setTickets(left);
+    saveTickets(left);
+    setPending(null);
+    setToast(`🎟️ 1 ticket used for ${boardName} ${target.code}. ${left} of ${TOTAL_TICKETS} tickets left.`);
+
+    // short pause so the alert can be read, then open the exam
+    launchTimer.current = setTimeout(() => {
+      router.push(target.href);
+    }, 1500);
+  }
+
   return (
     <div className="st-shell">
       <header className="st-topbar">
@@ -76,54 +122,99 @@ export default function StageSelect({ boardName, backHref, backLabel, levels }: 
 
       <main className="st-main">
         <section className="st-hero">
-          <span className="st-eyebrow">{boardName} Exam Simulator</span>
           <h1 className="st-title">Choose your {boardName} level</h1>
-          <p className="st-subtitle">
-            Pick the CEFR level you want to practise. Each level follows the {boardName} exam format, timing and scoring.
-          </p>
+          <p className="st-subtitle">Start at A1 and work up to B2. Each exam uses 1 ticket.</p>
         </section>
 
         <section className="st-grid" aria-label={`${boardName} exam levels`}>
-          {levels.map((s) => {
-            const accent = `accent-${s.code.toLowerCase()}`;
-            const inner = (
-              <>
-                <div className="st-card-top">
-                  <span className="st-level-tag">CEFR {s.code}</span>
-                  <span className={`st-status ${s.ready ? "ready" : ""}`}>
-                    {s.ready ? "Available" : "Coming soon"}
-                  </span>
-                </div>
+          {levels.map((s, i) => (
+            <article key={s.code} className={`st-card accent-${s.code.toLowerCase()}`}>
+              <div className="st-card-head">
+                <span className="st-level-tag">CEFR {s.code}</span>
+                <span className="st-meter" role="img" aria-label={`Difficulty ${i + 1} of ${levels.length}`}>
+                  {levels.map((l, d) => (
+                    <i key={l.code} className={d <= i ? "on" : ""} />
+                  ))}
+                </span>
+              </div>
 
               <div className="st-level-big">{s.code}</div>
               <h2 className="st-card-name">{s.name}</h2>
               <p className="st-card-desc">{s.description}</p>
 
-                <ul className="st-meta">
-                  {s.meta.map((m) => (
-                    <li key={m}>{m}</li>
-                  ))}
-                </ul>
+              <ul className="st-chips">
+                {s.meta.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
 
-                <div className="st-card-foot">
-                  <span>{s.ready ? `Start ${s.code} exam` : "Not available yet"}</span>
-                  <span className="st-arrow">{s.ready ? "→" : "🔒"}</span>
-                </div>
-              </>
-            );
-
-            return s.ready ? (
-              <Link key={s.code} href={s.href} className={`st-card is-ready ${accent}`}>
-                {inner}
-              </Link>
-            ) : (
-              <div key={s.code} className={`st-card is-locked ${accent}`} aria-disabled="true">
-                {inner}
+              <div className="exam-actions">
+                <button
+                  type="button"
+                  onClick={() => askToLaunch(s)}
+                  disabled={launching}
+                  className="btn-primary"
+                >
+                  Launch Exam (1 🎟️)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => router.push("/students")}
+                  className="btn-secondary"
+                >
+                  Recent Mistakes &rarr;
+                </button>
               </div>
-            );
-          })}
+            </article>
+          ))}
         </section>
       </main>
+
+      {/* CONFIRMATION ALERT */}
+      {pending && (
+        <div className="st-backdrop" onClick={() => setPending(null)}>
+          <div
+            className={`st-confirm accent-${pending.code.toLowerCase()}`}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="st-confirm-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="st-confirm-tag">
+              {boardName} &bull; CEFR {pending.code}
+            </span>
+            <h2 id="st-confirm-title" className="st-confirm-title">
+              Use 1 ticket to start?
+            </h2>
+            <p className="st-confirm-text">{pending.name}</p>
+
+            <div className="st-confirm-balance">
+              <span>Tickets available</span>
+              <strong>
+                {tickets} / {TOTAL_TICKETS}
+              </strong>
+            </div>
+
+            {tickets < 1 && <p className="st-confirm-warn">You have no tickets left.</p>}
+
+            <div className="st-confirm-actions">
+              <button type="button" className="st-confirm-yes" onClick={confirmLaunch} disabled={tickets < 1 || launching}>
+                Confirm &amp; start
+              </button>
+              <button type="button" className="st-confirm-no" onClick={() => setPending(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TICKET USED ALERT */}
+      {toast && (
+        <div className="st-toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }
