@@ -883,3 +883,104 @@
     padding: 14px;
   }
 }
+
+/* =========================================
+   OFFICIAL A1 STRUCTURE (added)
+   ========================================= */
+
+/* smaller text for "Familienname + Wohnort" style values */
+.a1-challenge-value.small {
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+/* face-down / face-up cards you can click */
+.a1-draw {
+  color: #fff;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
+}
+
+/* the page's button reset would make the words thin, so set them here */
+.a1-wordcard.a1-draw {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.a1-draw.down {
+  color: var(--accent-bright);
+  font-size: 22px;
+  font-weight: 900;
+  background: repeating-linear-gradient(135deg, #121622, #121622 8px, #0e131f 8px, #0e131f 16px);
+}
+
+.a1-draw:not(:disabled):hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.a1-draw:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.a1-draw.up {
+  cursor: default;
+  opacity: 1;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.a1-draw.partner {
+  cursor: default;
+  opacity: 1;
+  border-color: var(--indigo);
+  background: rgba(129, 140, 248, 0.12);
+}
+
+.a1-draw.used {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.a1-draw-tag {
+  display: block;
+  margin-top: 4px;
+  font-size: 9px;
+  font-family: monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+/* "Nächstes Thema" and "Nächste Bitte" buttons */
+.a1-shell .a1-next-btn {
+  margin-top: 12px;
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--accent-bright);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  transition: filter 0.2s ease;
+}
+
+.a1-next-btn:hover {
+  filter: brightness(1.15);
+}
+
+/* center the step list (Intro, Teil 1, Teil 2, Teil 3, Ergebnis) */
+.a1-stepper-inner {
+  gap: 18px;
+}
+
+.a1-step:first-child {
+  margin-left: auto;
+}
+
+.a1-step:last-child {
+  margin-right: auto;
+}

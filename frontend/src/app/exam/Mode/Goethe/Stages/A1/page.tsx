@@ -1,16 +1,21 @@
 "use client";
 
 /**
- * A1 EXAM — Goethe-Zertifikat A1: Start Deutsch 1, speaking module (Sprechen)
+ * A1 EXAM: Goethe-Zertifikat A1 "Start Deutsch 1", speaking module (Sprechen)
  *
- * Real exam format (goethe.de):
- *  - about 15 minutes in total, no preparation time, up to 4 candidates, 2 examiners
- *  - Teil 1 (max 3 pts): introduce yourself with keywords, spell a word, say a number
- *  - Teil 2 (max 6 pts): draw a word card, ask a question about the theme, partner answers
- *  - Teil 3 (max 6 pts): draw a picture card, make a request, partner reacts
- *  - 15 raw points, weighted to 25 of 100 overall points. Pass mark is 60% overall.
+ * Official structure (goethe.de):
+ *  - about 15 minutes in total, each part about 5 minutes, NO preparation time
+ *  - Teil 1 (max 3 points): introduce yourself with keywords, then spell
+ *    details about YOURSELF (name, town, street...) and say numbers about
+ *    yourself (phone, house number, postcode...)
+ *  - Teil 2 (max 6 points): 2 themes. You draw a face-down card, ask your
+ *    partner a question about it, the partner answers. Then the partner asks you.
+ *  - Teil 3 (max 6 points): 2 rounds. You draw a face-down card, make a request,
+ *    the partner reacts. Then the partner does the same.
+ *  - 15 raw points, counted as 25 of 100 points in the full exam. 60 to pass.
+ *  - Each task is scored full points, half points or 0 by two examiners.
  *
- * STATUS: UI only. The examiner lines below are scripted placeholders.
+ * STATUS: UI only. The examiner and partner lines are scripted placeholders.
  * The mic button only changes the screen. The next step is to connect this page
  * to the backend websocket (same way as the B2 page) with A1 prompts.
  */
@@ -22,61 +27,81 @@ import "./A1.css";
 type A1Stage = "INTRO" | "TEIL1" | "TEIL2" | "TEIL3" | "RESULT";
 type Speaker = "examiner" | "partner" | "user";
 type ChatMessage = { id: number; sender: Speaker | "system"; text: string; time: string };
+type Draw = { user: number | null; partner: number | null };
+
+const PART_SECONDS = 300; // about 5 minutes per part
+const TOTAL_SECONDS = 900; // about 15 minutes in total
 
 const STAGES: { key: A1Stage; label: string; sub: string; seconds: number }[] = [
-  { key: "INTRO", label: "Intro", sub: "Begrüßung", seconds: 60 },
-  { key: "TEIL1", label: "Teil 1", sub: "Sich vorstellen", seconds: 300 },
-  { key: "TEIL2", label: "Teil 2", sub: "Fragen & Antworten", seconds: 300 },
-  { key: "TEIL3", label: "Teil 3", sub: "Bitten", seconds: 300 },
+  { key: "INTRO", label: "Intro", sub: "Begrüßung", seconds: 0 }, // greeting is not timed
+  { key: "TEIL1", label: "Teil 1", sub: "Sich vorstellen", seconds: PART_SECONDS },
+  { key: "TEIL2", label: "Teil 2", sub: "Fragen & Antworten", seconds: PART_SECONDS },
+  { key: "TEIL3", label: "Teil 3", sub: "Bitten & Reagieren", seconds: PART_SECONDS },
   { key: "RESULT", label: "Ergebnis", sub: "Bewertung", seconds: 0 },
 ];
 
 /* ---------- content pools (add more items any time) ---------- */
 
+// Teil 1: keywords shown to everybody, with the start of each sentence
 const TEIL1_KEYWORDS = [
-  { word: "Name", hint: "Wie heißen Sie?" },
-  { word: "Alter", hint: "Wie alt sind Sie?" },
-  { word: "Land", hint: "Woher kommen Sie?" },
-  { word: "Wohnort", hint: "Wo wohnen Sie?" },
-  { word: "Sprachen", hint: "Welche Sprachen sprechen Sie?" },
-  { word: "Beruf", hint: "Was sind Sie von Beruf?" },
-  { word: "Hobby", hint: "Was machen Sie gern?" },
+  { word: "Name", hint: "Mein Name ist …" },
+  { word: "Alter", hint: "Ich bin … Jahre alt." },
+  { word: "Land", hint: "Ich komme aus …" },
+  { word: "Wohnort", hint: "Ich lebe in …" },
+  { word: "Sprachen", hint: "Ich spreche …" },
+  { word: "Beruf", hint: "Ich bin … von Beruf." },
+  { word: "Hobby", hint: "Mein Hobby ist …" },
 ];
 
-const SPELL_WORDS = ["Bahnhof", "Schule", "Familie", "Kaffee", "Straße", "Wasser", "Apfel", "Müller"];
-const NUMBERS = ["17", "24", "38", "45", "52", "63", "79", "86", "93", "105"];
+// Teil 1: the examiner asks you to spell and say numbers about YOURSELF
+type Target = { label: string; ask: string };
+const SPELL_TARGETS: Target[] = [
+  { label: "Vorname", ask: "Ihren Vornamen" },
+  { label: "Familienname", ask: "Ihren Familiennamen" },
+  { label: "Wohnort", ask: "Ihren Wohnort" },
+  { label: "Straße", ask: "Ihre Straße" },
+  { label: "Herkunftsland", ask: "Ihr Herkunftsland" },
+];
+const NUMBER_TARGETS: Target[] = [
+  { label: "Telefonnummer", ask: "Ihre Telefonnummer" },
+  { label: "Handynummer", ask: "Ihre Handynummer" },
+  { label: "Hausnummer", ask: "Ihre Hausnummer" },
+  { label: "Postleitzahl", ask: "Ihre Postleitzahl" },
+];
 
-type Theme = { name: string; words: string[] };
+// Teil 2: every exam uses 2 themes. Each theme has face-down cards.
+type Theme = { name: string; cards: string[] };
 const TEIL2_THEMES: Theme[] = [
-  { name: "Essen und Trinken", words: ["Frühstück", "Obst", "Lieblingsessen", "Restaurant", "Wasser", "Preis"] },
-  { name: "Wohnen", words: ["Wohnung", "Zimmer", "Miete", "Küche", "Nachbar", "Stadt"] },
-  { name: "Freizeit", words: ["Sport", "Musik", "Wochenende", "Film", "Freunde", "Uhrzeit"] },
-  { name: "Arbeit und Beruf", words: ["Arbeit", "Chef", "Kollege", "Uhrzeit", "Telefon", "Urlaub"] },
+  { name: "Wochenende", cards: ["Frühstück", "Sport", "Familie", "Ausflug", "Bücher", "Freunde"] },
+  { name: "Schule", cards: ["Freunde", "Lehrer", "Computer", "Sprachen", "Essen", "Hausaufgaben"] },
+  { name: "Einkaufen", cards: ["Supermarkt", "Obst", "Brot", "Geld", "Preis", "Tasche"] },
+  { name: "Essen und Trinken", cards: ["Frühstück", "Obst", "Lieblingsessen", "Restaurant", "Wasser", "Preis"] },
 ];
 
-type Picture = { emoji: string; name: string; example: string };
+// Teil 3: picture cards for requests (4 cards, 2 rounds)
+type Picture = { emoji: string; name: string };
 const TEIL3_PICTURES: Picture[] = [
-  { emoji: "🪟", name: "Fenster", example: "Machen Sie bitte das Fenster auf?" },
-  { emoji: "🧂", name: "Salz", example: "Geben Sie mir bitte das Salz?" },
-  { emoji: "📱", name: "Telefon", example: "Kann ich bitte Ihr Telefon benutzen?" },
-  { emoji: "✏️", name: "Stift", example: "Leihen Sie mir bitte einen Stift?" },
-  { emoji: "💧", name: "Wasser", example: "Bringen Sie mir bitte ein Glas Wasser?" },
-  { emoji: "🚪", name: "Tür", example: "Können Sie bitte die Tür zumachen?" },
-  { emoji: "📖", name: "Buch", example: "Zeigen Sie mir bitte das Buch?" },
-  { emoji: "💡", name: "Licht", example: "Machen Sie bitte das Licht an?" },
+  { emoji: "🪟", name: "Fenster" },
+  { emoji: "🧂", name: "Salz" },
+  { emoji: "📱", name: "Telefon" },
+  { emoji: "✏️", name: "Stift" },
+  { emoji: "💧", name: "Wasser" },
+  { emoji: "🚪", name: "Tür" },
+  { emoji: "📖", name: "Buch" },
+  { emoji: "💡", name: "Licht" },
 ];
 
 type ExamContent = {
-  spellWord: string;
-  number: string;
-  theme: Theme;
-  pictures: Picture[];
+  spell: Target[]; // 2 things to spell
+  number: Target; // 1 number to say
+  themes: Theme[]; // 2 themes for Teil 2
+  pictures: Picture[]; // 4 cards for Teil 3
 };
 
 const DEFAULT_CONTENT: ExamContent = {
-  spellWord: SPELL_WORDS[0]!,
-  number: NUMBERS[0]!,
-  theme: TEIL2_THEMES[0]!,
+  spell: SPELL_TARGETS.slice(0, 2),
+  number: NUMBER_TARGETS[0]!,
+  themes: TEIL2_THEMES.slice(0, 2),
   pictures: TEIL3_PICTURES.slice(0, 4),
 };
 
@@ -85,19 +110,25 @@ function pickOne<T>(items: T[]): T {
 }
 
 function shuffled<T>(items: T[]): T[] {
-  return [...items].sort(() => Math.random() - 0.5);
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j]!, a[i]!];
+  }
+  return a;
 }
 
+// new cards for every exam
 function makeContent(): ExamContent {
   return {
-    spellWord: pickOne(SPELL_WORDS),
-    number: pickOne(NUMBERS),
-    theme: pickOne(TEIL2_THEMES),
+    spell: shuffled(SPELL_TARGETS).slice(0, 2),
+    number: pickOne(NUMBER_TARGETS),
+    themes: shuffled(TEIL2_THEMES).slice(0, 2),
     pictures: shuffled(TEIL3_PICTURES).slice(0, 4),
   };
 }
 
-/* ---------- scripted examiner lines (placeholder until the backend is connected) ---------- */
+/* ---------- scripted lines (placeholder until the backend is connected) ---------- */
 
 function scriptFor(stage: A1Stage, content: ExamContent): { sender: "examiner" | "partner"; text: string }[] {
   switch (stage) {
@@ -105,7 +136,7 @@ function scriptFor(stage: A1Stage, content: ExamContent): { sender: "examiner" |
       return [
         {
           sender: "examiner",
-          text: "Guten Tag und herzlich willkommen zur Sprechprüfung A1. Ich bin Rachel, Ihre Prüferin. Das ist Josh, Ihr Partner. Die Prüfung hat drei Teile und dauert etwa fünfzehn Minuten.",
+          text: "Guten Tag und herzlich willkommen zur Sprechprüfung A1. Ich bin Rachel, Ihre Prüferin. Das ist Josh, Ihr Partner. Die Prüfung hat drei Teile und dauert ungefähr fünfzehn Minuten. Es gibt keine Vorbereitungszeit.",
         },
         { sender: "partner", text: "Hallo! Schön, dich kennenzulernen." },
       ];
@@ -113,21 +144,25 @@ function scriptFor(stage: A1Stage, content: ExamContent): { sender: "examiner" |
       return [
         {
           sender: "examiner",
-          text: "Teil eins: Bitte stellen Sie sich vor. Benutzen Sie die Stichwörter auf Ihrer Karte. Danach buchstabieren Sie bitte das Wort und nennen die Zahl.",
+          text: "Teil eins: Bitte stellen Sie sich vor. Benutzen Sie die Stichwörter. Zum Beispiel: „Als Erstes stelle ich mich vor. Mein Name ist …“",
+        },
+        {
+          sender: "examiner",
+          text: `Danach buchstabieren Sie bitte ${content.spell.map((s) => s.ask).join(" und ")}. Und nennen Sie bitte ${content.number.ask}.`,
         },
       ];
     case "TEIL2":
       return [
         {
           sender: "examiner",
-          text: `Teil zwei: Das Thema ist "${content.theme.name}". Sie ziehen eine Wortkarte und stellen Ihrem Partner eine Frage. Er antwortet. Danach tauschen Sie.`,
+          text: `Teil zwei: Wir sprechen über zwei Themen. Das erste Thema ist „${content.themes[0]!.name}“. Ziehen Sie eine Karte und stellen Sie Ihrem Partner eine Frage dazu. Er antwortet. Danach fragt er Sie.`,
         },
       ];
     case "TEIL3":
       return [
         {
           sender: "examiner",
-          text: "Teil drei: Sie bekommen eine Bildkarte. Formulieren Sie eine Bitte an Ihren Partner. Er reagiert darauf.",
+          text: "Teil drei: Sie ziehen zwei Karten, eine pro Runde. Formulieren Sie zu jeder Karte eine Bitte. Ihr Partner reagiert darauf. Danach tauschen Sie.",
         },
       ];
     case "RESULT":
@@ -145,16 +180,26 @@ function nowLabel(): string {
   return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+const NO_DRAW: Draw = { user: null, partner: null };
+
 export default function A1ExamPage() {
   const [stage, setStage] = useState<A1Stage>("INTRO");
   const [examStarted, setExamStarted] = useState(false);
-  const [timer, setTimer] = useState(STAGES[0]!.seconds);
+  const [timer, setTimer] = useState(PART_SECONDS);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [listening, setListening] = useState(false);
   const [activeSpeaker, setActiveSpeaker] = useState<Speaker | null>(null);
   const [content, setContent] = useState<ExamContent>(DEFAULT_CONTENT);
-  const [showHints, setShowHints] = useState(false);
   const [showResult, setShowResult] = useState(false);
+
+  // Teil 2: which theme (0 or 1) and which cards were drawn
+  const [themeIndex, setThemeIndex] = useState(0);
+  const [draw2, setDraw2] = useState<Draw>(NO_DRAW);
+
+  // Teil 3: which round (0 or 1), the cards drawn now, and cards used in round 1
+  const [round3, setRound3] = useState(0);
+  const [draw3, setDraw3] = useState<Draw>(NO_DRAW);
+  const [used3, setUsed3] = useState<number[]>([]);
 
   const stageRef = useRef<A1Stage>("INTRO");
   const contentRef = useRef<ExamContent>(DEFAULT_CONTENT);
@@ -183,7 +228,6 @@ export default function A1ExamPage() {
       stageRef.current = next;
       setStage(next);
       setListening(false);
-      setShowHints(false);
       addMessage("system", `--- ${next} ---`);
       const lines = scriptFor(next, contentRef.current);
       for (const line of lines) addMessage(line.sender, line.text);
@@ -203,6 +247,7 @@ export default function A1ExamPage() {
   goNextRef.current = goNext;
 
   // countdown for the current part; moves on by itself when time is up
+  // (the greeting is not timed, you press the button to start Teil 1)
   useEffect(() => {
     if (!examStarted) return;
     const total = STAGES.find((s) => s.key === stage)!.seconds;
@@ -231,12 +276,21 @@ export default function A1ExamPage() {
     };
   }, []);
 
+  function resetCards() {
+    setThemeIndex(0);
+    setDraw2(NO_DRAW);
+    setRound3(0);
+    setDraw3(NO_DRAW);
+    setUsed3([]);
+  }
+
   function startExam() {
-    const fresh = makeContent(); // new cards for every exam
+    const fresh = makeContent();
     contentRef.current = fresh;
     setContent(fresh);
     setMessages([]);
     setShowResult(false);
+    resetCards();
     setExamStarted(true);
     enterStage("INTRO");
   }
@@ -250,7 +304,54 @@ export default function A1ExamPage() {
     setActiveSpeaker(null);
     setShowResult(false);
     setMessages([]);
-    setTimer(STAGES[0]!.seconds);
+    resetCards();
+    setTimer(PART_SECONDS);
+  }
+
+  /* ----- Teil 2: draw a face-down card ----- */
+
+  function drawTeil2(index: number) {
+    if (!examStarted || stage !== "TEIL2" || draw2.user !== null) return;
+    const theme = content.themes[themeIndex]!;
+    const partnerIndex = pickOne(theme.cards.map((_, i) => i).filter((i) => i !== index));
+    setDraw2({ user: index, partner: partnerIndex });
+    addMessage("system", `--- Ihre Karte: ${theme.cards[index]} ---`);
+    addMessage("partner", `Meine Karte ist „${theme.cards[partnerIndex]}“. Bitte stellen Sie zuerst Ihre Frage.`);
+    flashSpeaker("partner");
+  }
+
+  function nextTheme() {
+    const next = themeIndex + 1;
+    const theme = content.themes[next];
+    if (!theme || draw2.user === null) return;
+    setThemeIndex(next);
+    setDraw2(NO_DRAW);
+    addMessage("system", `--- Thema ${next + 1} ---`);
+    addMessage("examiner", `Das zweite Thema ist „${theme.name}“. Bitte ziehen Sie eine Karte.`);
+    flashSpeaker("examiner");
+  }
+
+  /* ----- Teil 3: draw a face-down picture card ----- */
+
+  function drawTeil3(index: number) {
+    if (!examStarted || stage !== "TEIL3" || draw3.user !== null || used3.includes(index)) return;
+    const free = content.pictures.map((_, i) => i).filter((i) => i !== index && !used3.includes(i));
+    const partnerIndex = pickOne(free);
+    const mine = content.pictures[index]!;
+    setDraw3({ user: index, partner: partnerIndex });
+    addMessage("system", `--- Ihre Karte: ${mine.name} ---`);
+    addMessage("partner", `Ich höre zu. Bitte formulieren Sie Ihre Bitte zu „${mine.name}“.`);
+    flashSpeaker("partner");
+  }
+
+  function nextRequest() {
+    if (round3 >= 1 || draw3.user === null || draw3.partner === null) return;
+    setUsed3((prev) => [...prev, draw3.user!, draw3.partner!]);
+    setDraw3(NO_DRAW);
+    setRound3(1);
+    addMessage("system", "--- Bitte 2 von 2 ---");
+    addMessage("examiner", "Bitte ziehen Sie Ihre zweite Karte.");
+    flashSpeaker("examiner");
   }
 
   const micAllowed = examStarted && (stage === "TEIL1" || stage === "TEIL2" || stage === "TEIL3");
@@ -263,18 +364,27 @@ export default function A1ExamPage() {
     else statusText = listening ? "Sie sprechen... 🎤" : "Bereit. Bitte sprechen Sie.";
   }
 
+  // the greeting is not timed: show the full exam length until Teil 1 starts
+  let timerText = formatClock(timer);
+  if (!examStarted || stage === "INTRO") timerText = formatClock(TOTAL_SECONDS);
+  if (stage === "RESULT") timerText = formatClock(0);
+  const timerLow = examStarted && stageInfo.seconds > 0 && timer > 0 && timer < 60;
+
   const personClass = (who: Speaker) => {
     const speaking = activeSpeaker === who || (who === "user" && listening);
     return `a1-person ${who === "examiner" ? "examiner" : ""} ${speaking ? `speaking-${who}` : ""}`;
   };
 
   const personState = (who: Speaker) => {
-    if (who === "user") return listening ? "Spricht..." : micAllowed ? "Bereit" : "Zuhören";
+    if (who === "user") return listening ? "Spricht..." : micAllowed ? "Bereit" : "Stumm (Zuhören)";
     if (activeSpeaker === who) return "Spricht...";
     return who === "partner" ? "Hört zu" : "Beobachtet & bewertet";
   };
 
-  const isActiveTeil = (k: A1Stage) => stage === k;
+  const theme = content.themes[themeIndex]!;
+  const canDraw2 = examStarted && stage === "TEIL2" && draw2.user === null;
+  const showNextTheme = examStarted && stage === "TEIL2" && themeIndex === 0 && draw2.user !== null;
+  const showNextRequest = examStarted && stage === "TEIL3" && round3 === 0 && draw3.user !== null;
 
   return (
     <div className="a1-shell">
@@ -294,7 +404,7 @@ export default function A1ExamPage() {
             <span className={`a1-live-dot ${isLive ? "on" : ""}`} />
             {isLive ? "Live" : "Offline"}
           </span>
-          <span className={`a1-timer ${examStarted && timer > 0 && timer < 60 ? "low" : ""}`}>{formatClock(timer)}</span>
+          <span className={`a1-timer ${timerLow ? "low" : ""}`}>{timerText}</span>
         </div>
       </header>
 
@@ -366,13 +476,8 @@ export default function A1ExamPage() {
                 >
                   {listening ? "■ Stop" : "🎙 Sprechen"}
                 </button>
-                <button
-                  type="button"
-                  className="a1-btn next"
-                  disabled={stage === "RESULT"}
-                  onClick={goNext}
-                >
-                  Next part &rarr;
+                <button type="button" className="a1-btn next" disabled={stage === "RESULT"} onClick={goNext}>
+                  {stage === "INTRO" ? "Teil 1 starten →" : "Next part →"}
                 </button>
                 <button type="button" className="a1-btn end full" onClick={endExam}>
                   End exam &#10005;
@@ -385,19 +490,20 @@ export default function A1ExamPage() {
         {/* MIDDLE: TASK CARDS */}
         <section className="a1-panel a1-panel-pad a1-cards">
           <div className="a1-panel-head" style={{ marginBottom: 0, borderBottom: "none", paddingBottom: 0 }}>
-            <h2 className="a1-panel-title accent">Prüfungskarten</h2>
+            <h2 className="a1-panel-title accent">Exam Topics</h2>
             <span className="a1-task-tag">A1</span>
           </div>
 
           {/* TEIL 1 */}
-          <div className={`a1-task ${isActiveTeil("TEIL1") ? "active" : ""}`}>
+          <div className={`a1-task ${stage === "TEIL1" ? "active" : ""}`}>
             <div className="a1-task-head">
               <span className="a1-task-tag">Teil 1</span>
-              {isActiveTeil("TEIL1") ? <span className="a1-task-live">AKTIV</span> : <span className="a1-task-points">max. 3 Punkte</span>}
+              {stage === "TEIL1" ? <span className="a1-task-live">AKTIV</span> : <span className="a1-task-points">max. 3 Punkte</span>}
             </div>
             <h3 className="a1-task-title">Sich vorstellen</h3>
             <p className="a1-task-text">
-              Stellen Sie sich mit den Stichwörtern vor. Dann buchstabieren Sie ein Wort und nennen eine Zahl.
+              Stellen Sie sich mit den Stichwörtern vor. Danach fragt die Prüferin nach Ihren eigenen Angaben: Sie
+              buchstabieren und nennen eine Zahl.
             </p>
             <div className="a1-keywords">
               {TEIL1_KEYWORDS.map((k) => (
@@ -410,56 +516,101 @@ export default function A1ExamPage() {
             <div className="a1-challenge">
               <div className="a1-challenge-box">
                 <span className="a1-challenge-label">Buchstabieren</span>
-                <span className="a1-challenge-value">{content.spellWord}</span>
+                <span className="a1-challenge-value small">{content.spell.map((s) => s.label).join(" + ")}</span>
               </div>
               <div className="a1-challenge-box">
                 <span className="a1-challenge-label">Zahl nennen</span>
-                <span className="a1-challenge-value">{content.number}</span>
+                <span className="a1-challenge-value small">{content.number.label}</span>
               </div>
             </div>
           </div>
 
           {/* TEIL 2 */}
-          <div className={`a1-task ${isActiveTeil("TEIL2") ? "active" : ""}`}>
+          <div className={`a1-task ${stage === "TEIL2" ? "active" : ""}`}>
             <div className="a1-task-head">
               <span className="a1-task-tag">Teil 2</span>
-              {isActiveTeil("TEIL2") ? <span className="a1-task-live">AKTIV</span> : <span className="a1-task-points">max. 6 Punkte</span>}
+              {stage === "TEIL2" ? <span className="a1-task-live">AKTIV</span> : <span className="a1-task-points">max. 6 Punkte</span>}
             </div>
-            <h3 className="a1-task-title">Thema: {content.theme.name}</h3>
+            <h3 className="a1-task-title">
+              Thema {themeIndex + 1} von 2: {theme.name}
+            </h3>
             <p className="a1-task-text">
-              Ziehen Sie eine Wortkarte. Stellen Sie Ihrem Partner eine Frage dazu. Er antwortet. Dann tauschen Sie.
+              Ziehen Sie eine verdeckte Karte. Stellen Sie Ihrem Partner eine Frage dazu. Er antwortet. Dann fragt er Sie.
             </p>
             <div className="a1-wordcards">
-              {content.theme.words.map((w) => (
-                <div key={w} className="a1-wordcard">
-                  {w}
-                </div>
-              ))}
+              {theme.cards.map((w, i) => {
+                const isUser = draw2.user === i;
+                const isPartner = draw2.partner === i;
+                const cls = isUser ? "up" : isPartner ? "partner" : "down";
+                return (
+                  <button
+                    key={w}
+                    type="button"
+                    className={`a1-wordcard a1-draw ${cls}`}
+                    disabled={!canDraw2}
+                    onClick={() => drawTeil2(i)}
+                    aria-label={isUser || isPartner ? w : "Karte ziehen"}
+                  >
+                    {isUser || isPartner ? w : "?"}
+                    {isUser && <span className="a1-draw-tag">Sie</span>}
+                    {isPartner && <span className="a1-draw-tag">Josh</span>}
+                  </button>
+                );
+              })}
             </div>
+            {showNextTheme && (
+              <button type="button" className="a1-next-btn" onClick={nextTheme}>
+                Nächstes Thema &rarr;
+              </button>
+            )}
           </div>
 
           {/* TEIL 3 */}
-          <div className={`a1-task ${isActiveTeil("TEIL3") ? "active" : ""}`}>
+          <div className={`a1-task ${stage === "TEIL3" ? "active" : ""}`}>
             <div className="a1-task-head">
               <span className="a1-task-tag">Teil 3</span>
-              {isActiveTeil("TEIL3") ? <span className="a1-task-live">AKTIV</span> : <span className="a1-task-points">max. 6 Punkte</span>}
+              {stage === "TEIL3" ? <span className="a1-task-live">AKTIV</span> : <span className="a1-task-points">max. 6 Punkte</span>}
             </div>
-            <h3 className="a1-task-title">Bitten formulieren</h3>
+            <h3 className="a1-task-title">Bitte {round3 + 1} von 2: Bitten formulieren</h3>
             <p className="a1-task-text">
-              Ziehen Sie eine Bildkarte. Formulieren Sie eine Bitte. Ihr Partner reagiert darauf.
+              Ziehen Sie eine verdeckte Bildkarte. Formulieren Sie eine Bitte. Ihr Partner reagiert darauf. Dann tauschen Sie.
             </p>
             <div className="a1-picturecards">
-              {content.pictures.map((p) => (
-                <div key={p.name} className="a1-picturecard">
-                  <span className="a1-picture-emoji">{p.emoji}</span>
-                  <span className="a1-picture-name">{p.name}</span>
-                  {showHints && <span className="a1-picture-hint">{p.example}</span>}
-                </div>
-              ))}
+              {content.pictures.map((p, i) => {
+                const isUser = draw3.user === i;
+                const isPartner = draw3.partner === i;
+                const isUsed = used3.includes(i);
+                const faceUp = isUser || isPartner || isUsed;
+                const cls = isUsed ? "used" : isUser ? "up" : isPartner ? "partner" : "down";
+                const canDraw = examStarted && stage === "TEIL3" && draw3.user === null && !isUsed;
+                return (
+                  <button
+                    key={p.name}
+                    type="button"
+                    className={`a1-picturecard a1-draw ${cls}`}
+                    disabled={!canDraw}
+                    onClick={() => drawTeil3(i)}
+                    aria-label={faceUp ? p.name : "Karte ziehen"}
+                  >
+                    {faceUp ? (
+                      <>
+                        <span className="a1-picture-emoji">{p.emoji}</span>
+                        <span className="a1-picture-name">{p.name}</span>
+                        {isUser && <span className="a1-draw-tag">Sie</span>}
+                        {isPartner && <span className="a1-draw-tag">Josh</span>}
+                      </>
+                    ) : (
+                      <span className="a1-picture-emoji">?</span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
-            <button type="button" className="a1-link-btn" onClick={() => setShowHints((v) => !v)}>
-              {showHints ? "Beispiele verbergen" : "Beispiele zeigen"}
-            </button>
+            {showNextRequest && (
+              <button type="button" className="a1-next-btn" onClick={nextRequest}>
+                Nächste Bitte &rarr;
+              </button>
+            )}
           </div>
         </section>
 
@@ -515,7 +666,7 @@ export default function A1ExamPage() {
                 <strong>— / 6</strong>
               </div>
               <div className="a1-score-row">
-                <span>Teil 3 · Bitten</span>
+                <span>Teil 3 · Bitten &amp; Reagieren</span>
                 <strong>— / 6</strong>
               </div>
               <div className="a1-score-row">
@@ -525,7 +676,9 @@ export default function A1ExamPage() {
             </div>
 
             <p className="a1-modal-note">
-              Scores will appear here once the AI examiner is connected. In the real exam the 15 speaking points count as 25 of 100 total points, and 60 points are needed to pass.
+              Scores will appear here once the AI examiner is connected. In the real exam, two examiners score each task
+              (full points, half points or 0) and the scores are averaged. The 15 speaking points count as 25 of 100 total
+              points, and 60 points are needed to pass.
             </p>
 
             <div className="a1-modal-actions">

@@ -20,7 +20,7 @@ type Props = {
   levels: StageLevel[];
 };
 
-const TOTAL_TICKETS = 8;
+const TOTAL_TICKETS = 100;
 const TICKET_KEY = "exam-tickets-left";
 
 function readTickets(): number {
@@ -29,7 +29,7 @@ function readTickets(): number {
     if (raw === null) return TOTAL_TICKETS;
     const n = Number(raw);
     if (!Number.isFinite(n)) return TOTAL_TICKETS;
-    return Math.min(TOTAL_TICKETS, Math.max(0, Math.floor(n)));
+    return Math.min(TOTAL_TICKETS, Math.max(100, Math.floor(n)));
   } catch {
     return TOTAL_TICKETS;
   }
