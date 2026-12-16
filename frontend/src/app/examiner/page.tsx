@@ -131,6 +131,8 @@ export default function ExaminerConsolePage() {
   });
   const [batchError, setBatchError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [studentToDelete, setStudentToDelete] = useState<StudentRow | null>(null);
+  const [deletingStudent, setDeletingStudent] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
@@ -184,6 +186,22 @@ export default function ExaminerConsolePage() {
       }
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleRemoveStudent() {
+    if (!studentToDelete) return;
+    setDeletingStudent(true);
+    try {
+      const res = await fetch(`/api/examiner/students/${studentToDelete._id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setStudentToDelete(null);
+        await loadData();
+      }
+    } finally {
+      setDeletingStudent(false);
     }
   }
 
@@ -496,13 +514,14 @@ export default function ExaminerConsolePage() {
                     <th className="px-5 py-3.5">Inst. Rank</th>
                     <th className="px-5 py-3.5">XP</th>
                     <th className="px-5 py-3.5">Activity</th>
+                    <th className="px-5 py-3.5 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.05]">
                   {loading && (
                     <tr>
                       <td
-                        colSpan={5}
+                        colSpan={6}
                         className="px-5 py-8 text-center text-xs text-zinc-500"
                       >
                         Loading...
@@ -512,7 +531,7 @@ export default function ExaminerConsolePage() {
                   {!loading && filteredStudents.length === 0 && (
                     <tr>
                       <td
-                        colSpan={5}
+                        colSpan={6}
                         className="px-5 py-8 text-center text-xs text-zinc-500"
                       >
                         No students found
@@ -562,6 +581,18 @@ export default function ExaminerConsolePage() {
                         >
                           {s.engagement === "active" ? "Active" : "Needs Focus"}
                         </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setStudentToDelete(s);
+                          }}
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-red-400 bg-red-500/10 border border-red-500/25 hover:bg-red-500/20 hover:text-red-300 transition"
+                        >
+                          Remove
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -776,6 +807,46 @@ export default function ExaminerConsolePage() {
               {saving ? "Creating..." : "Create Batch"}
             </button>
           </form>
+        </div>
+      )}
+      {/* REMOVE STUDENT CONFIRM MODAL */}
+      {studentToDelete && (
+        <div
+          onClick={() => !deletingStudent && setStudentToDelete(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-[#0b1613] border border-red-500/25 p-6 space-y-4 shadow-2xl"
+          >
+            <div>
+              <h2 className="text-base font-semibold text-white">Remove Student</h2>
+              <p className="text-xs text-zinc-400 mt-1.5">
+                Delete <span className="text-white font-medium">{studentToDelete.name}</span>{" "}
+                ({studentToDelete.email}) from{" "}
+                <span className="font-mono text-emerald-400">{studentToDelete.batchCode}</span>?
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={deletingStudent}
+                onClick={() => setStudentToDelete(null)}
+                className="px-3.5 py-2 rounded-xl text-xs font-medium bg-white/[0.05] border border-white/[0.08] text-zinc-300 hover:text-white transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingStudent}
+                onClick={handleRemoveStudent}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-red-500 hover:bg-red-400 text-white transition disabled:opacity-50"
+              >
+                {deletingStudent ? "Removing..." : "Delete Student"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

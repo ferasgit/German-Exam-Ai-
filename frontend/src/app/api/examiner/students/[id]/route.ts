@@ -31,7 +31,10 @@ function verifyJwtPayload(token: string, secret: string): Record<string, any> | 
   }
 }
 
-async function getExaminerInstituteId() {
+async function getExaminerContext(): Promise<{
+  userId: string;
+  instituteId: string;
+} | null> {
   const secret = process.env.JWT_SECRET;
   if (!secret) return null;
 
@@ -42,9 +45,15 @@ async function getExaminerInstituteId() {
     const userId = payload.userId || payload.id || payload._id || payload.sub;
     if (!userId) continue;
 
-    const user = (await User.findById(userId).select("instituteId role").lean()) as any;
+    const user = (await User.findById(userId)
+      .select("_id instituteId role")
+      .lean()) as any;
+
     if (user?.instituteId && (user.role === "examiner" || user.role === "teacher")) {
-      return String(user.instituteId);
+      return {
+        userId: String(user._id),
+        instituteId: String(user.instituteId),
+      };
     }
   }
   return null;
@@ -56,8 +65,8 @@ export async function GET(
 ) {
   try {
     await connectDB();
-    const instituteId = await getExaminerInstituteId();
-    if (!instituteId) {
+    const ctx = await getExaminerContext();
+    if (!ctx) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -67,13 +76,13 @@ export async function GET(
     }
 
     const [student, allStudents, batches] = await Promise.all([
-      User.findOne({ _id: id, instituteId, role: "student" })
+      User.findOne({ _id: id, instituteId: ctx.instituteId, role: "student" })
         .select("-passwordHash -password")
         .lean() as Promise<any>,
-      User.find({ instituteId, role: "student" })
+      User.find({ instituteId: ctx.instituteId, role: "student" })
         .select("_id name xp batchId")
         .lean() as Promise<any[]>,
-      Batch.find({ instituteId }).lean() as Promise<any[]>,
+      Batch.find({ instituteId: ctx.instituteId }).lean() as Promise<any[]>,
     ]);
 
     if (!student) {
@@ -113,6 +122,9 @@ export async function GET(
       : null;
 
     const batch = batches.find((b) => String(b._id) === studentBatchId);
+    const batchCode = batch?.code || batch?.inviteCode || "—";
+    const inferredLevel = batchCode.match(/^(A1|A2|B1|B2|C1)-/i)?.[1]?.toUpperCase();
+    const batchLevel = batch?.level || inferredLevel || "—";
 
     // Filter this student's activities into Practice vs Exams
     const myActivities = allActivities.filter(
@@ -130,14 +142,14 @@ export async function GET(
         date: a.createdAt || a.date || null,
       }));
 
-    // Ready to also merge a future ExamResult collection here later
+    // Ready to merge a future ExamResult collection here later
     const examResults = myActivities
       .filter((a) => String(a.type || a.category || "").toLowerCase().includes("exam"))
       .slice(0, 20)
       .map((a) => ({
         _id: String(a._id),
         title: a.title || a.examName || "Mock Exam",
-        level: a.level || batch?.level || "—",
+        level: a.level || batchLevel,
         score: Number(a.score ?? 0),
         maxScore: Number(a.maxScore ?? 100),
         status: a.passed === false ? "Needs Review" : "Passed",
@@ -156,8 +168,8 @@ export async function GET(
         xp: studentXp,
         streak: Number(student.streak ?? 0),
         batchName: batch?.name || "Unassigned",
-        batchCode: batch?.code || batch?.inviteCode || "—",
-        batchLevel: batch?.level || "—",
+        batchCode,
+        batchLevel,
         createdAt: student.createdAt,
       },
       ranks: {
@@ -172,5 +184,59 @@ export async function GET(
   } catch (error) {
     console.error("Student performance GET error:", error);
     return NextResponse.json({ error: "Failed to load student details" }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  _req: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    await connectDB();
+    const ctx = await getExaminerContext();
+    if (!ctx) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { id } = await params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return NextResponse.json({ error: "Invalid student ID" }, { status: 400 });
+    }
+
+    const student = (await User.findOne({
+      _id: id,
+      instituteId: ctx.instituteId,
+      role: "student",
+    }).lean()) as any;
+
+    if (!student) {
+      return NextResponse.json({ error: "Student not found" }, { status: 404 });
+    }
+
+    // Verify this student belongs to one of this teacher's batches
+    if (student.batchId) {
+      const batch = (await Batch.findById(student.batchId).lean()) as any;
+      const ownerId = String(
+        batch?.examinerId || batch?.teacherId || batch?.createdBy || ""
+      );
+      if (batch && ownerId && ownerId !== ctx.userId) {
+        return NextResponse.json(
+          { error: "You can only remove students from your own batches." },
+          { status: 403 }
+        );
+      }
+    }
+
+    await Promise.all([
+      UserActivity.deleteMany({
+        $or: [{ userId: student._id }, { studentId: student._id }],
+      }),
+      User.deleteOne({ _id: student._id }),
+    ]);
+
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("Delete student error:", error);
+    return NextResponse.json({ error: "Failed to remove student" }, { status: 500 });
   }
 }
