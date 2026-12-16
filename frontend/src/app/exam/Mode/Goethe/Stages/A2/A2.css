@@ -1,0 +1,989 @@
+
+
+.a2-shell {
+  --bg-page: #07090e;
+  --bg-panel: #0e131f;
+  --bg-surface: #0b0e17;
+  --bg-elevated: #121622;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text-primary: #f5f5f5;
+  --text-secondary: #9ca3af;
+  --text-muted: #6b7280;
+
+  --accent: #38bdf8;
+  --accent-bright: #7dd3fc;
+  --accent-soft: rgba(52, 211, 153, 0.12);
+  --accent-border: rgba(52, 211, 153, 0.45);
+  --amber: #fbbf24;
+  --indigo: #818cf8;
+  --rose: #fb7185;
+
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-page);
+  color: var(--text-primary);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.a2-shell * {
+  box-sizing: border-box;
+}
+
+.a2-shell button {
+  font: inherit;
+  cursor: pointer;
+}
+
+/* ---------- HEADER ---------- */
+.a2-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(13, 18, 28, 0.75);
+  backdrop-filter: blur(12px);
+}
+
+.a2-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.a2-brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #34d399, #0284c7);
+  color: #000;
+  font-weight: 900;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.25);
+}
+
+.a2-brand-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.a2-brand-sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin: 2px 0 0;
+}
+
+.a2-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.a2-level-chip {
+  font-size: 11px;
+  font-family: monospace;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--accent-bright);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+}
+
+.a2-live-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(23, 23, 23, 0.9);
+  border: 1px solid var(--border-subtle);
+  font-size: 11px;
+  font-family: monospace;
+  color: #d4d4d4;
+}
+
+.a2-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rose);
+}
+
+.a2-live-dot.on {
+  background: var(--accent);
+  animation: a2-pulse 1.4s ease-in-out infinite;
+}
+
+.a2-timer {
+  font-family: monospace;
+  font-weight: 800;
+  font-size: 14px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(23, 23, 23, 0.9);
+  color: var(--amber);
+  min-width: 64px;
+  text-align: center;
+}
+
+.a2-timer.low {
+  color: var(--rose);
+  border-color: rgba(251, 113, 133, 0.5);
+  background: rgba(76, 5, 25, 0.4);
+  animation: a2-pulse 1s ease-in-out infinite;
+}
+
+/* ---------- STEPPER ---------- */
+.a2-stepper {
+  padding: 10px 24px;
+  background: #0b0f17;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.a2-stepper-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow-x: auto;
+}
+
+.a2-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: max-content;
+}
+
+.a2-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 800;
+  background: rgba(38, 38, 38, 0.8);
+  color: var(--text-secondary);
+  transition: all 0.25s ease;
+}
+
+.a2-step.active .a2-step-num {
+  background: var(--accent);
+  color: #000;
+  transform: scale(1.12);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.4);
+}
+
+.a2-step.done .a2-step-num {
+  background: var(--accent-soft);
+  color: var(--accent-bright);
+  border: 1px solid var(--accent-border);
+}
+
+.a2-step-label {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  font-weight: 700;
+  color: #d4d4d4;
+}
+
+.a2-step.active .a2-step-label {
+  color: var(--accent-bright);
+}
+
+.a2-step-sub {
+  font-size: 9px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.a2-step-sep {
+  color: #404040;
+  margin-left: 4px;
+}
+
+/* ---------- MAIN LAYOUT ---------- */
+.a2-main {
+  flex: 1;
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 20px 24px;
+  display: grid;
+  grid-template-columns: 5fr 4fr 3fr;
+  gap: 20px;
+}
+
+.a2-panel {
+  background: rgba(14, 19, 31, 0.85);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.a2-panel-pad {
+  padding: 20px;
+}
+
+.a2-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.a2-panel-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.a2-panel-title.accent {
+  color: var(--accent-bright);
+}
+
+.a2-status-text {
+  font-size: 11px;
+  font-family: monospace;
+  color: var(--accent-bright);
+  text-align: right;
+}
+
+/* ---------- PARTICIPANTS ---------- */
+.a2-people {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.a2-person {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 16px 10px;
+  border-radius: 14px;
+  background: rgba(23, 23, 23, 0.6);
+  border: 1px solid var(--border-subtle);
+  transition: all 0.3s ease;
+}
+
+.a2-person.examiner {
+  grid-column: 1 / -1;
+  max-width: 280px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.a2-avatar {
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  font-weight: 800;
+  margin-bottom: 8px;
+  background: #262626;
+  color: #d4d4d4;
+  border: 1px solid #404040;
+  transition: all 0.3s ease;
+}
+
+.a2-person.examiner .a2-avatar {
+  width: 62px;
+  height: 62px;
+  font-size: 13px;
+}
+
+.a2-person-name {
+  font-size: 12px;
+  font-weight: 800;
+  margin: 0;
+  color: #fff;
+}
+
+.a2-person-state {
+  font-size: 10px;
+  font-family: monospace;
+  margin: 3px 0 0;
+  color: var(--text-secondary);
+}
+
+.a2-person.speaking-user {
+  background: rgba(6, 78, 59, 0.2);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.18);
+}
+.a2-person.speaking-user .a2-avatar {
+  background: var(--accent);
+  color: #000;
+  border-color: var(--accent);
+  transform: scale(1.06);
+}
+.a2-person.speaking-user .a2-person-state {
+  color: var(--accent-bright);
+}
+
+.a2-person.speaking-partner {
+  background: rgba(49, 46, 129, 0.2);
+  border-color: var(--indigo);
+  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.18);
+}
+.a2-person.speaking-partner .a2-avatar {
+  background: var(--indigo);
+  color: #fff;
+  border-color: var(--indigo);
+  transform: scale(1.06);
+}
+.a2-person.speaking-partner .a2-person-state {
+  color: #a5b4fc;
+}
+
+.a2-person.speaking-examiner {
+  background: rgba(120, 53, 15, 0.2);
+  border-color: var(--amber);
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.18);
+}
+.a2-person.speaking-examiner .a2-avatar {
+  background: var(--amber);
+  color: #000;
+  border-color: var(--amber);
+  transform: scale(1.06);
+}
+.a2-person.speaking-examiner .a2-person-state {
+  color: #fcd34d;
+}
+
+/* ---------- WAVEFORM ---------- */
+.a2-wave {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  margin-top: 16px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: rgba(10, 10, 10, 0.8);
+  border: 1px solid var(--border-subtle);
+}
+
+.a2-wave-bar {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: #262626;
+  transition: background 0.2s ease;
+}
+
+.a2-wave.live .a2-wave-bar {
+  background: var(--accent);
+  animation: a2-wave 0.9s ease-in-out infinite;
+}
+
+/* ---------- CONTROLS ---------- */
+.a2-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.a2-btn {
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  transition: all 0.2s ease;
+}
+
+.a2-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.a2-btn.full {
+  grid-column: 1 / -1;
+}
+
+.a2-btn.start {
+  background: linear-gradient(90deg, #10b981, #14b8a6);
+  color: #000;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  box-shadow: 0 8px 22px rgba(14, 165, 233, 0.25);
+}
+
+.a2-btn.start:hover {
+  filter: brightness(1.1);
+}
+
+.a2-btn.mic {
+  background: var(--accent-soft);
+  color: var(--accent-bright);
+  border-color: var(--accent-border);
+}
+
+.a2-btn.mic.on {
+  background: rgba(244, 63, 94, 0.15);
+  color: #fda4af;
+  border-color: rgba(244, 63, 94, 0.5);
+}
+
+.a2-btn.next {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.a2-btn.next:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.a2-btn.end {
+  background: rgba(76, 5, 25, 0.4);
+  color: #fda4af;
+  border-color: rgba(159, 18, 57, 0.5);
+}
+
+.a2-btn.end:hover {
+  background: rgba(136, 19, 55, 0.5);
+}
+
+/* ---------- MIDDLE: EXAM CARDS ---------- */
+.a2-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+.a2-task {
+  border-radius: 14px;
+  padding: 14px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(23, 23, 23, 0.4);
+  opacity: 0.8;
+  transition: all 0.25s ease;
+}
+
+.a2-task.active {
+  opacity: 1;
+  background: rgba(7, 89, 133, 0.16);
+  border-color: var(--accent-border);
+  box-shadow: 0 8px 22px rgba(16, 185, 129, 0.1);
+}
+
+.a2-task-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.a2-task-tag {
+  font-size: 10px;
+  font-family: monospace;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #262626;
+  color: var(--accent-bright);
+}
+
+.a2-task-points {
+  font-size: 10px;
+  font-family: monospace;
+  color: var(--text-muted);
+}
+
+.a2-task-live {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  animation: a2-pulse 1.4s ease-in-out infinite;
+}
+
+.a2-task-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  margin: 0 0 4px;
+}
+
+.a2-task-text {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.a2-keywords {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.a2-keyword {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  font-size: 11px;
+  font-weight: 700;
+  color: #e5e5e5;
+}
+
+.a2-keyword small {
+  display: block;
+  font-size: 9px;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.a2-challenge {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.a2-challenge-box {
+  padding: 10px;
+  border-radius: 10px;
+  text-align: center;
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px dashed rgba(245, 158, 11, 0.4);
+}
+
+.a2-challenge-label {
+  display: block;
+  font-size: 9px;
+  font-family: monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #fcd34d;
+  margin-bottom: 4px;
+}
+
+.a2-challenge-value {
+  font-size: 16px;
+  font-weight: 900;
+  color: #fff;
+}
+
+.a2-wordcards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.a2-wordcard {
+  padding: 14px 6px;
+  border-radius: 10px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  color: #fff;
+}
+
+.a2-picturecards {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.a2-picturecard {
+  padding: 12px 8px;
+  border-radius: 12px;
+  text-align: center;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+}
+
+.a2-picture-emoji {
+  display: block;
+  font-size: 30px;
+  line-height: 1.2;
+}
+
+.a2-picture-name {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  margin-top: 4px;
+  color: #fff;
+}
+
+.a2-picture-hint {
+  display: block;
+  margin-top: 6px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--accent-bright);
+  font-style: italic;
+}
+
+.a2-link-btn {
+  margin-top: 10px;
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-bright);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- RIGHT: CONVERSATION ---------- */
+.a2-convo {
+  overflow: hidden;
+  height: 580px;
+}
+
+.a2-convo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: rgba(23, 23, 23, 0.4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.a2-rec {
+  font-size: 10px;
+  font-family: monospace;
+  padding: 2px 8px;
+  border-radius: 6px;
+  color: var(--accent-bright);
+  background: rgba(6, 78, 59, 0.35);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.a2-convo-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.a2-empty {
+  margin: auto;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.a2-system-msg {
+  text-align: center;
+  font-size: 10px;
+  font-family: monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: rgba(52, 211, 153, 0.8);
+  padding: 4px 0;
+}
+
+.a2-msg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.a2-msg.user {
+  align-items: flex-end;
+}
+
+.a2-msg-meta {
+  font-size: 9px;
+  font-family: monospace;
+  color: var(--text-secondary);
+  margin-bottom: 3px;
+}
+
+.a2-bubble {
+  max-width: 92%;
+  padding: 9px 11px;
+  border-radius: 12px;
+  font-size: 11px;
+  line-height: 1.55;
+  border: 1px solid transparent;
+}
+
+.a2-bubble.examiner {
+  background: rgba(23, 37, 84, 0.5);
+  color: #dbeafe;
+  border-color: rgba(30, 64, 175, 0.5);
+}
+
+.a2-bubble.partner {
+  background: rgba(59, 7, 100, 0.5);
+  color: #f3e8ff;
+  border-color: rgba(107, 33, 168, 0.5);
+}
+
+.a2-bubble.user {
+  background: #262626;
+  color: #f5f5f5;
+  border-color: #404040;
+}
+
+/* ---------- RESULT MODAL ---------- */
+.a2-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(8px);
+}
+
+.a2-modal {
+  width: 100%;
+  max-width: 440px;
+  padding: 24px;
+  border-radius: 18px;
+  background: var(--bg-panel);
+  border: 1px solid #404040;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+
+.a2-modal-title {
+  font-size: 18px;
+  font-weight: 800;
+  margin: 0 0 4px;
+  color: #fff;
+}
+
+.a2-modal-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin: 0 0 18px;
+}
+
+.a2-score-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.a2-score-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  background: rgba(23, 23, 23, 0.6);
+  border: 1px solid var(--border-subtle);
+  color: #d4d4d4;
+}
+
+.a2-score-row strong {
+  font-family: monospace;
+  color: var(--amber);
+}
+
+.a2-modal-note {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--text-muted);
+  margin: 0 0 18px;
+}
+
+.a2-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.a2-modal-actions .a2-btn {
+  padding: 10px 16px;
+}
+
+/* ---------- ANIMATIONS ---------- */
+@keyframes a2-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+@keyframes a2-wave {
+  0%, 100% { height: 5px; }
+  50% { height: 22px; }
+}
+
+/* ---------- RESPONSIVE ---------- */
+@media (max-width: 1024px) {
+  .a2-main {
+    grid-template-columns: 1fr;
+  }
+  .a2-convo {
+    height: 420px;
+  }
+}
+
+@media (max-width: 560px) {
+  .a2-header {
+    padding: 10px 14px;
+  }
+  .a2-level-chip,
+  .a2-brand-sub {
+    display: none;
+  }
+  .a2-main {
+    padding: 14px;
+  }
+}
+
+/* =========================================
+   OFFICIAL a2 STRUCTURE (added)
+   ========================================= */
+
+/* smaller text for "Familienname + Wohnort" style values */
+.a2-challenge-value.small {
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+/* face-down / face-up cards you can click */
+.a2-draw {
+  color: #fff;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
+}
+
+/* the page's button reset would make the words thin, so set them here */
+.a2-wordcard.a2-draw {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.a2-draw.down {
+  color: var(--accent-bright);
+  font-size: 22px;
+  font-weight: 900;
+  background: repeating-linear-gradient(135deg, #121622, #121622 8px, #0e131f 8px, #0e131f 16px);
+}
+
+.a2-draw:not(:disabled):hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.a2-draw:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.a2-draw.up {
+  cursor: default;
+  opacity: 1;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.a2-draw.partner {
+  cursor: default;
+  opacity: 1;
+  border-color: var(--indigo);
+  background: rgba(129, 140, 248, 0.12);
+}
+
+.a2-draw.used {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.a2-draw-tag {
+  display: block;
+  margin-top: 4px;
+  font-size: 9px;
+  font-family: monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+/* "Nächstes Thema" and "Nächste Bitte" buttons */
+.a2-shell .a2-next-btn {
+  margin-top: 12px;
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--accent-bright);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  transition: filter 0.2s ease;
+}
+
+.a2-next-btn:hover {
+  filter: brightness(1.15);
+}
+
+/* center the step list (Intro, Teil 1, Teil 2, Teil 3, Ergebnis) */
+.a2-stepper-inner {
+  gap: 18px;
+}
+
+.a2-step:first-child {
+  margin-left: auto;
+}
+
+.a2-step:last-child {
+  margin-right: auto;
+}
+/* ---------- REAL MICROPHONE WAVE (added) ---------- */
+.a2-wave .a2-wave-bar {
+  transition: none;
+}
+.a2-wave.live .a2-wave-bar {
+  animation: none;
+}
