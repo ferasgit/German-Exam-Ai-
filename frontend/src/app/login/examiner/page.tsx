@@ -9,12 +9,12 @@ export default function ExaminerLoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const handleLogin = async (e: React.FormEvent) => {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
+    setError("");
     setLoading(true);
 
     try {
@@ -22,76 +22,90 @@ export default function ExaminerLoginPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: email.trim(),
+          email: email.trim().toLowerCase(),
           password,
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+
       if (!res.ok) {
-        throw new Error(data.error || "Invalid teacher credentials.");
+        setError(data.error || "Invalid teacher credentials.");
+        return;
       }
 
       router.push("/examiner");
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Authentication failed.");
+      router.refresh();
+    } catch {
+      setError("Unable to reach server. Please try again.");
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   return (
-    <main className="min-h-screen bg-[#07090e] text-white flex items-center justify-center p-6">
-      <div className="w-full max-w-md">
+    <div className="min-h-screen w-full font-sans bg-gradient-to-br from-[#050b0a] via-[#071a16] to-[#050908] text-zinc-100 flex items-center justify-center p-5 relative overflow-hidden">
+      {/* Emerald ambient gradient glows */}
+      <div className="pointer-events-none fixed -top-32 left-1/2 -translate-x-1/2 w-[640px] h-[360px] rounded-full bg-emerald-500/20 blur-[130px]" />
+      <div className="pointer-events-none fixed -bottom-40 right-[-10%] w-[460px] h-[460px] rounded-full bg-teal-600/15 blur-[140px]" />
+      <div className="pointer-events-none fixed bottom-10 left-[-10%] w-[380px] h-[380px] rounded-full bg-emerald-400/10 blur-[130px]" />
+
+      <div className="w-full max-w-[420px] relative z-10">
+        {/* Back Link */}
         <Link
           href="/role"
-          className="inline-flex items-center text-xs font-bold text-neutral-500 hover:text-white transition mb-8"
+          className="inline-flex items-center gap-2 text-xs font-medium text-zinc-400 hover:text-emerald-300 transition mb-6"
         >
-          &larr; Back to Portal Selection
+          <span>←</span>
+          <span>Back to Portal Selection</span>
         </Link>
 
-        <div className="rounded-3xl border border-neutral-800/80 bg-[#0b0e17] p-8 shadow-2xl relative overflow-hidden">
-          <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-400 to-teal-500" />
+        {/* Glass Card */}
+        <div className="relative rounded-3xl bg-[#0a1513]/80 backdrop-blur-2xl border border-white/[0.08] p-8 shadow-[0_24px_80px_rgba(0,0,0,0.65),0_0_40px_rgba(16,185,129,0.1)] overflow-hidden">
+          {/* Subtle top emerald accent line */}
+          <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/60 to-transparent" />
 
-          <div className="flex items-center gap-3.5 mb-6">
-            <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+          {/* Header */}
+          <div className="flex items-center gap-4 mb-7">
+            <div className="w-12 h-12 shrink-0 rounded-2xl bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center shadow-[0_0_24px_rgba(16,185,129,0.4)] border border-emerald-300/30">
               <svg
-                className="w-6 h-6 text-white"
+                className="w-6 h-6 text-[#04140e]"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
-                strokeWidth={1.8}
+                strokeWidth={2}
               >
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                  d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"
                 />
               </svg>
             </div>
+
             <div>
-              <span className="text-[11px] uppercase tracking-widest text-emerald-400 font-bold">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-emerald-400">
                 Teacher Console
-              </span>
-              <h1 className="text-xl font-black tracking-tight">
+              </div>
+              <h1
+                style={{ fontFamily: "Inter, system-ui, sans-serif" }}
+                className="font-sans text-2xl font-semibold tracking-tight text-white mt-0.5 leading-tight"
+              >
                 Faculty Sign In
               </h1>
             </div>
           </div>
 
-          <p className="text-sm text-neutral-400 mb-6">
-            Sign in with the email and password provided by your institute director to manage batches and students.
-          </p>
-
           {error && (
-            <div className="mb-5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+            <div className="mb-5 px-3.5 py-2.5 rounded-xl text-xs font-medium text-red-300 bg-red-500/10 border border-red-500/30">
               {error}
             </div>
           )}
 
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-neutral-400 mb-1.5">
+          {/* Form */}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-zinc-300">
                 Teacher Email
               </label>
               <input
@@ -100,12 +114,12 @@ export default function ExaminerLoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="teacher@institute.edu"
-                className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-sm text-white placeholder-neutral-600 outline-none focus:border-emerald-500/60 transition"
+                className="w-full h-11 px-3.5 rounded-xl text-sm font-sans bg-[#060d0b]/90 border border-white/[0.08] text-white placeholder:text-zinc-600 focus:outline-none focus:border-emerald-500/80 focus:ring-2 focus:ring-emerald-500/20 transition"
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-neutral-400 mb-1.5">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-zinc-300">
                 Password
               </label>
               <div className="relative">
@@ -115,12 +129,12 @@ export default function ExaminerLoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 pr-16 text-sm text-white placeholder-neutral-600 outline-none focus:border-emerald-500/60 transition"
+                  className="w-full h-11 pl-3.5 pr-16 rounded-xl text-sm font-sans bg-[#060d0b]/90 border border-white/[0.08] text-white placeholder:text-zinc-600 focus:outline-none focus:border-emerald-500/80 focus:ring-2 focus:ring-emerald-500/20 transition"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-neutral-400 hover:text-white cursor-pointer"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-medium text-zinc-400 hover:text-emerald-300 transition"
                 >
                   {showPassword ? "Hide" : "Show"}
                 </button>
@@ -130,13 +144,13 @@ export default function ExaminerLoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full mt-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-black font-semibold py-3 text-sm transition cursor-pointer"
+              className="w-full h-11 mt-2 rounded-xl text-sm font-semibold text-[#04140e] bg-gradient-to-r from-emerald-500 to-emerald-400 hover:from-emerald-400 hover:to-teal-300 shadow-[0_10px_28px_rgba(16,185,129,0.35)] active:scale-[0.99] transition disabled:opacity-60"
             >
-              {loading ? "Signing In..." : "Access Teacher Console →"}
+              {loading ? "Signing in..." : "Access Teacher Console →"}
             </button>
           </form>
         </div>
       </div>
-    </main>
+    </div>
   );
 }
