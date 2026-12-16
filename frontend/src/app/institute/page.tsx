@@ -1,351 +1,748 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 
-type Tab = "overview" | "teachers";
-
-interface InstituteInfo {
-  id: string;
+type TeacherBatch = {
+  _id: string;
   name: string;
-  code: string;
-  tokenBalance: number;
-  plan: string;
-}
+  level: string;
+  studentCount: number;
+  batchXp: number;
+};
 
-interface ExaminerRow {
-  id: string;
+type TeacherItem = {
+  _id: string;
   name: string;
   email: string;
-  status: "active" | "suspended" | "pending";
-}
+  status: string;
+  batchCount: number;
+  studentCount: number;
+  teacherXp: number;
+  batches: TeacherBatch[];
+  students: { _id: string; name: string; email: string; batchName: string; xp: number }[];
+};
 
-export default function InstituteDashboardPage() {
+type StudentItem = {
+  _id: string;
+  name: string;
+  email: string;
+  status: string;
+  xp: number;
+  batchId: string | null;
+  batchName: string;
+  batchLevel: string;
+  teacherId: string | null;
+  teacherName: string;
+  teacherEmail: string;
+};
+
+type InstituteDashboardData = {
+  institute: {
+    _id: string;
+    name: string;
+    code: string;
+    packageName: string;
+    tokenBalance: number;
+    status: string;
+  };
+  stats: {
+    tokens: number;
+    teachers: number;
+    batches: number;
+    students: number;
+    totalXp: number;
+  };
+  teachers: TeacherItem[];
+  students: StudentItem[];
+};
+
+export default function InstitutePortalPage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<"overview" | "teachers" | "students">("overview");
+  const [data, setData] = useState<InstituteDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [institute, setInstitute] = useState<InstituteInfo | null>(null);
-  const [stats, setStats] = useState({
-    teachersCount: 0,
-    studentsCount: 0,
-    batchesCount: 0,
-  });
-  const [examiners, setExaminers] = useState<ExaminerRow[]>([]);
 
-  // Add Teacher Modal state
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [teacherName, setTeacherName] = useState("");
-  const [teacherEmail, setTeacherEmail] = useState("");
-  const [teacherPassword, setTeacherPassword] = useState("");
+  const [teacherSearch, setTeacherSearch] = useState("");
+  const [studentSearch, setStudentSearch] = useState("");
+
+  // Centered detail modals (no right-side panel)
+  const [selectedStudent, setSelectedStudent] = useState<StudentItem | null>(null);
+  const [selectedTeacher, setSelectedTeacher] = useState<TeacherItem | null>(null);
+
+  // Add teacher modal
+  const [showAddTeacher, setShowAddTeacher] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [teacherForm, setTeacherForm] = useState({ name: "", email: "", password: "" });
+  const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
 
-  useEffect(() => {
-    const loadData = async () => {
-      try {
-        const res = await fetch("/api/institute/examiners");
-        if (res.status === 401) {
-          router.push("/login/institute");
-          return;
-        }
-        if (!res.ok) return;
-        const data = await res.json();
-        setInstitute(data.institute);
-        setStats(data.stats);
-        setExaminers(data.examiners || []);
-      } finally {
-        setLoading(false);
+  const loadData = useCallback(async () => {
+    try {
+      const res = await fetch("/api/institute/dashboard", { cache: "no-store" });
+      if (res.status === 401) {
+        router.push("/login/institute");
+        return;
       }
-    };
-    loadData();
+      if (res.ok) {
+        const json = await res.json();
+        setData(json);
+      }
+    } finally {
+      setLoading(false);
+    }
   }, [router]);
 
-  const handleAddTeacher = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setFeedback(null);
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
+  const filteredTeachers = (data?.teachers || []).filter(
+    (t) =>
+      t.name.toLowerCase().includes(teacherSearch.toLowerCase()) ||
+      t.email.toLowerCase().includes(teacherSearch.toLowerCase())
+  );
+
+  const filteredStudents = (data?.students || []).filter(
+    (s) =>
+      s.name.toLowerCase().includes(studentSearch.toLowerCase()) ||
+      s.email.toLowerCase().includes(studentSearch.toLowerCase()) ||
+      s.batchName.toLowerCase().includes(studentSearch.toLowerCase()) ||
+      s.teacherName.toLowerCase().includes(studentSearch.toLowerCase())
+  );
+
+  async function handleAddTeacher(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError("");
+    setSaving(true);
     try {
-      const res = await fetch("/api/institute/examiners", {
+      const res = await fetch("/api/institute/dashboard", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: teacherName.trim(),
-          email: teacherEmail.trim(),
-          password: teacherPassword,
-        }),
+        body: JSON.stringify(teacherForm),
       });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to add teacher.");
-
-      setExaminers((prev) => [data.examiner, ...prev]);
-      setStats((prev) => ({ ...prev, teachersCount: prev.teachersCount + 1 }));
-      setShowAddModal(false);
-      setTeacherName("");
-      setTeacherEmail("");
-      setTeacherPassword("");
-      setFeedback("Teacher account created successfully.");
-    } catch (err: unknown) {
-      setFeedback(err instanceof Error ? err.message : "Error adding teacher.");
+      const json = await res.json();
+      if (!res.ok) {
+        setFormError(json.error || "Failed to add teacher");
+      } else {
+        setShowAddTeacher(false);
+        setTeacherForm({ name: "", email: "", password: "" });
+        setShowPassword(false);
+        await loadData();
+      }
     } finally {
       setSaving(false);
     }
-  };
-
-  const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-    router.push("/login/institute");
-  };
-
-  if (loading) {
-    return (
-      <main className="min-h-screen bg-[#07090e] text-neutral-400 flex items-center justify-center text-sm">
-        Loading Institute Portal...
-      </main>
-    );
   }
 
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/login/institute");
+  }
+
+  const initials = (data?.institute.name || "IP")
+    .split(" ")
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
   return (
-    <main className="min-h-screen bg-[#07090e] text-white flex">
+    <div className="min-h-screen bg-[#090d16] text-zinc-100 flex relative overflow-hidden">
+      {/* Subtle blue ambient glow */}
+      <div className="pointer-events-none fixed -top-40 right-[-8%] w-[520px] h-[520px] rounded-full bg-blue-600/12 blur-[140px]" />
+      <div className="pointer-events-none fixed bottom-[-20%] left-[14%] w-[420px] h-[420px] rounded-full bg-indigo-600/10 blur-[140px]" />
+
       {/* Sidebar */}
-      <aside className="w-64 border-r border-white/10 bg-[#0b0e17] p-6 flex flex-col justify-between">
+      <aside className="w-64 shrink-0 border-r border-white/[0.07] bg-[#0c1220]/85 backdrop-blur-xl flex flex-col justify-between p-5 z-10">
         <div>
-          <div className="flex items-center gap-3 mb-8">
-            <div className="h-10 w-10 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center font-bold text-blue-400">
-              IP
+          <div className="flex items-center gap-3 pb-6 mb-6 border-b border-white/[0.07]">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center font-bold text-sm tracking-wide shadow-[0_0_20px_rgba(37,99,235,0.35)]">
+              {initials}
             </div>
             <div className="min-w-0">
-              <div className="font-bold text-sm truncate">
-                {institute?.name || "Institute Portal"}
+              <div className="font-semibold text-sm tracking-tight truncate">
+                {data?.institute.name || "Institute"}
               </div>
               <div className="text-[11px] font-mono text-blue-400">
-                {institute?.code}
+                {data?.institute.code || "—"}
               </div>
             </div>
           </div>
 
-          <div className="text-[11px] uppercase tracking-widest text-neutral-500 mb-3">
+          <div className="text-[10px] uppercase tracking-[0.18em] text-zinc-500 font-semibold px-3 mb-2">
             Management
           </div>
+
           <nav className="space-y-1.5">
-            {(
-              [
-                ["overview", "Overview"],
-                ["teachers", "Teachers"],
-              ] as [Tab, string][]
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                onClick={() => setActiveTab(key)}
-                className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
-                  activeTab === key
-                    ? "bg-blue-500/15 text-blue-400 border border-blue-500/30"
-                    : "text-neutral-400 hover:text-white hover:bg-white/5 border border-transparent"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+            {[
+              { id: "overview", label: "Overview", count: null },
+              { id: "teachers", label: "Teachers", count: data?.stats.teachers ?? 0 },
+              { id: "students", label: "Students", count: data?.stats.students ?? 0 },
+            ].map((item) => {
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setTab(item.id as any)}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                    active
+                      ? "bg-blue-500/15 text-white border border-blue-500/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+                      : "text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] border border-transparent"
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {item.count !== null && (
+                    <span
+                      className={`text-[11px] font-mono px-2 py-0.5 rounded-md ${
+                        active
+                          ? "bg-blue-500/20 text-blue-300"
+                          : "bg-white/[0.06] text-zinc-400"
+                      }`}
+                    >
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </nav>
         </div>
 
-        <button
-          onClick={handleLogout}
-          className="w-full rounded-xl border border-white/10 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-300 py-2 text-xs text-neutral-400 transition cursor-pointer"
-        >
-          Sign Out
-        </button>
-      </aside>
-
-      {/* Main Content */}
-      <section className="flex-1 flex flex-col">
-        <header className="h-16 border-b border-white/10 px-8 flex items-center justify-between bg-[#0a0d14]">
-          <div>
-            <span className="text-[11px] uppercase tracking-widest text-blue-400 font-semibold">
-              Director Console
+        <div className="space-y-3">
+          <div className="px-3.5 py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-between text-xs">
+            <span className="text-zinc-400">Plan</span>
+            <span className="font-medium text-blue-400 capitalize">
+              {data?.institute.packageName || "Starter"}
             </span>
-            <h1 className="text-lg font-bold capitalize">{activeTab}</h1>
           </div>
 
           <button
-            onClick={() => setShowAddModal(true)}
-            className="rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-semibold px-4 py-2 text-sm transition cursor-pointer"
+            onClick={handleLogout}
+            className="w-full py-2.5 rounded-xl text-xs font-medium text-zinc-300 border border-white/[0.08] bg-white/[0.02] hover:border-blue-500/40 hover:text-white transition"
           >
-            + Add Teacher
+            Sign Out
           </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 p-8 overflow-y-auto z-10">
+        {/* Top Bar */}
+        <header className="flex items-center justify-between mb-8">
+          <div>
+            <div className="text-[11px] uppercase tracking-[0.2em] text-blue-400 font-semibold">
+              Director Console
+            </div>
+            <h1 className="text-2xl font-semibold tracking-tight mt-0.5 capitalize">
+              {tab}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              onClick={loadData}
+              className="px-3.5 py-2 rounded-xl text-xs font-medium bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:bg-white/[0.08] transition"
+            >
+              Refresh
+            </button>
+            <button
+              onClick={() => setShowAddTeacher(true)}
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-[0_0_24px_rgba(37,99,235,0.35)] transition"
+            >
+              + Add Teacher
+            </button>
+          </div>
         </header>
 
-        <div className="p-8 space-y-6">
-          {feedback && (
-            <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-sm text-blue-300">
-              {feedback}
-            </div>
-          )}
-
-          {activeTab === "overview" && (
-            <>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                {[
-                  { label: "AI Token Balance", value: String(institute?.tokenBalance ?? 0) },
-                  { label: "Active Teachers", value: String(stats.teachersCount) },
-                  { label: "Active Batches", value: String(stats.batchesCount) },
-                  { label: "Enrolled Students", value: String(stats.studentsCount) },
-                ].map((stat) => (
+        {/* OVERVIEW TAB */}
+        {tab === "overview" && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+              {[
+                {
+                  label: "AI Tokens",
+                  value: (data?.stats.tokens ?? 0).toLocaleString(),
+                  accent: true,
+                },
+                {
+                  label: "Institute XP",
+                  value: (data?.stats.totalXp ?? 0).toLocaleString(),
+                },
+                { label: "Teachers", value: data?.stats.teachers ?? 0 },
+                { label: "Batches", value: data?.stats.batches ?? 0 },
+                { label: "Students", value: data?.stats.students ?? 0 },
+              ].map((kpi) => (
+                <div
+                  key={kpi.label}
+                  className="p-5 rounded-2xl bg-white/[0.03] border border-white/[0.07] backdrop-blur-md hover:border-blue-500/35 transition"
+                >
+                  <div className="text-xs text-zinc-400">{kpi.label}</div>
                   <div
-                    key={stat.label}
-                    className="rounded-2xl border border-white/10 bg-[#0b0e17] p-5"
+                    className={`text-3xl font-semibold tracking-tight mt-2 font-mono ${
+                      kpi.accent ? "text-blue-400" : "text-white"
+                    }`}
                   >
-                    <div className="text-2xl font-bold text-white">
-                      {stat.value}
-                    </div>
-                    <div className="text-xs text-neutral-400 mt-1">
-                      {stat.label}
-                    </div>
+                    {loading ? "—" : kpi.value}
                   </div>
-                ))}
-              </div>
+                </div>
+              ))}
+            </div>
 
-              <div className="rounded-2xl border border-white/10 bg-[#0b0e17] p-6">
-                <h2 className="text-base font-semibold mb-1">
-                  Getting Started
+            {/* Teachers Performance Table */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-zinc-200">
+                  Teachers ({data?.stats.teachers ?? 0})
                 </h2>
-                <p className="text-sm text-neutral-400">
-                  Click <span className="text-white font-medium">+ Add Teacher</span> to create faculty accounts. Your teachers can then sign in through the Teacher Console to create batches and share student invite links.
-                </p>
+                <button
+                  onClick={() => setTab("students")}
+                  className="text-xs text-blue-400 hover:text-blue-300 transition"
+                >
+                  View All Students →
+                </button>
               </div>
-            </>
-          )}
+              <TeachersTable
+                teachers={data?.teachers || []}
+                loading={loading}
+                onSelect={(t) => setSelectedTeacher(t)}
+              />
+            </div>
+          </div>
+        )}
 
-          {activeTab === "teachers" && (
-            <div className="rounded-2xl border border-white/10 bg-[#0b0e17] overflow-hidden">
-              <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
-                <h2 className="font-semibold text-sm">Institute Teachers</h2>
-                <span className="text-xs text-neutral-400">
-                  {examiners.length} total
+        {/* TEACHERS TAB */}
+        {tab === "teachers" && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <input
+                type="text"
+                value={teacherSearch}
+                onChange={(e) => setTeacherSearch(e.target.value)}
+                placeholder="Search teacher name or email..."
+                className="w-full max-w-md px-4 py-2.5 rounded-xl text-sm bg-white/[0.03] border border-white/[0.08] focus:outline-none focus:border-blue-500/60 placeholder:text-zinc-500"
+              />
+              <div className="flex items-center gap-3 text-xs font-mono text-zinc-400">
+                <span>
+                  Teachers:{" "}
+                  <strong className="text-white">{data?.stats.teachers ?? 0}</strong>
+                </span>
+                <span className="text-zinc-700">•</span>
+                <span>
+                  Batches:{" "}
+                  <strong className="text-white">{data?.stats.batches ?? 0}</strong>
+                </span>
+                <span className="text-zinc-700">•</span>
+                <span>
+                  Total XP:{" "}
+                  <strong className="text-blue-400">
+                    {(data?.stats.totalXp ?? 0).toLocaleString()}
+                  </strong>
                 </span>
               </div>
-
-              {examiners.length === 0 ? (
-                <div className="p-10 text-center text-sm text-neutral-400">
-                  No teachers added yet. Click{" "}
-                  <span className="text-blue-400">+ Add Teacher</span> to create your first faculty account.
-                </div>
-              ) : (
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-white/10 text-xs text-neutral-400 bg-white/[0.02]">
-                    <tr>
-                      <th className="px-6 py-3">Name</th>
-                      <th className="px-6 py-3">Email</th>
-                      <th className="px-6 py-3">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5">
-                    {examiners.map((ex) => (
-                      <tr key={ex.id} className="hover:bg-white/[0.02]">
-                        <td className="px-6 py-4 font-medium">{ex.name}</td>
-                        <td className="px-6 py-4 text-neutral-300">{ex.email}</td>
-                        <td className="px-6 py-4">
-                          <span className="px-2.5 py-1 rounded-full text-xs bg-blue-500/15 text-blue-400">
-                            {ex.status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
             </div>
-          )}
-        </div>
-      </section>
 
-      {/* Add Teacher Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0b0e17] p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-lg font-bold">Add New Teacher</h2>
+            <TeachersTable
+              teachers={filteredTeachers}
+              loading={loading}
+              onSelect={(t) => setSelectedTeacher(t)}
+            />
+          </div>
+        )}
+
+        {/* STUDENTS TAB */}
+        {tab === "students" && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <input
+                type="text"
+                value={studentSearch}
+                onChange={(e) => setStudentSearch(e.target.value)}
+                placeholder="Search student, batch, or teacher..."
+                className="w-full max-w-md px-4 py-2.5 rounded-xl text-sm bg-white/[0.03] border border-white/[0.08] focus:outline-none focus:border-blue-500/60 placeholder:text-zinc-500"
+              />
+              <div className="flex items-center gap-3 text-xs font-mono text-zinc-400">
+                <span>
+                  Students:{" "}
+                  <strong className="text-white">{data?.stats.students ?? 0}</strong>
+                </span>
+                <span className="text-zinc-700">•</span>
+                <span>
+                  Total XP:{" "}
+                  <strong className="text-blue-400">
+                    {(data?.stats.totalXp ?? 0).toLocaleString()}
+                  </strong>
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-white/[0.03] border border-white/[0.07] overflow-hidden backdrop-blur-md">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-white/[0.07] text-[11px] uppercase tracking-wider text-zinc-400">
+                  <tr>
+                    <th className="px-5 py-3.5">Student</th>
+                    <th className="px-5 py-3.5">Batch</th>
+                    <th className="px-5 py-3.5">Teacher</th>
+                    <th className="px-5 py-3.5">XP</th>
+                    <th className="px-5 py-3.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.05]">
+                  {loading && (
+                    <tr>
+                      <td colSpan={5} className="px-5 py-8 text-center text-xs text-zinc-500">
+                        Loading...
+                      </td>
+                    </tr>
+                  )}
+                  {!loading && filteredStudents.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="px-5 py-8 text-center text-xs text-zinc-500">
+                        No students found
+                      </td>
+                    </tr>
+                  )}
+                  {filteredStudents.map((s) => (
+                    <tr
+                      key={s._id}
+                      onClick={() => setSelectedStudent(s)}
+                      className="cursor-pointer hover:bg-blue-500/[0.07] transition"
+                    >
+                      <td className="px-5 py-3.5">
+                        <div className="font-medium text-white">{s.name}</div>
+                        <div className="text-[11px] text-zinc-500 font-mono">{s.email}</div>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <span className="text-zinc-200">{s.batchName}</span>
+                        {s.batchLevel !== "—" && (
+                          <span className="ml-2 text-[11px] font-mono px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300">
+                            {s.batchLevel}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5 text-zinc-300">{s.teacherName}</td>
+                      <td className="px-5 py-3.5 font-mono text-blue-400 font-semibold">
+                        {s.xp.toLocaleString()} XP
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-medium capitalize ${
+                            s.status === "active"
+                              ? "bg-emerald-500/15 text-emerald-400"
+                              : "bg-zinc-500/15 text-zinc-400"
+                          }`}
+                        >
+                          {s.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* CENTERED STUDENT DETAIL MODAL */}
+      {selectedStudent && (
+        <div
+          onClick={() => setSelectedStudent(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-2xl bg-[#0e1526] border border-white/[0.09] p-6 space-y-5 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-4 pb-4 border-b border-white/[0.07]">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-lg font-semibold text-white truncate">
+                    {selectedStudent.name}
+                  </h2>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-medium capitalize ${
+                      selectedStudent.status === "active"
+                        ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                        : "bg-zinc-500/15 text-zinc-400 border border-zinc-500/30"
+                    }`}
+                  >
+                    {selectedStudent.status}
+                  </span>
+                </div>
+                <div className="text-xs font-mono text-zinc-400 mt-1 truncate">
+                  {selectedStudent.email}
+                </div>
+              </div>
               <button
-                onClick={() => setShowAddModal(false)}
-                className="text-neutral-400 hover:text-white text-sm cursor-pointer"
+                onClick={() => setSelectedStudent(null)}
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-xs text-zinc-400 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] transition"
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={handleAddTeacher} className="space-y-4">
-              <div>
-                <label className="block text-xs text-neutral-400 mb-1">
-                  Teacher Full Name
-                </label>
-                <input
-                  required
-                  value={teacherName}
-                  onChange={(e) => setTeacherName(e.target.value)}
-                  placeholder="Full Name"
-                  className="w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500/60"
-                />
+            <div className="grid grid-cols-3 gap-3">
+              <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.07]">
+                <div className="text-[11px] text-zinc-400">Student XP</div>
+                <div className="text-xl font-semibold font-mono text-blue-400 mt-1.5">
+                  {selectedStudent.xp.toLocaleString()}
+                </div>
               </div>
-
-              <div>
-                <label className="block text-xs text-neutral-400 mb-1">
-                  Teacher Email
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={teacherEmail}
-                  onChange={(e) => setTeacherEmail(e.target.value)}
-                  placeholder="teacher@institute.edu"
-                  className="w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500/60"
-                />
+              <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.07]">
+                <div className="text-[11px] text-zinc-400">Batch</div>
+                <div className="text-sm font-semibold text-white mt-2 truncate">
+                  {selectedStudent.batchName}
+                </div>
+                {selectedStudent.batchLevel !== "—" && (
+                  <div className="text-[11px] font-mono text-blue-400 mt-0.5">
+                    {selectedStudent.batchLevel}
+                  </div>
+                )}
               </div>
-
-            <div>
-  <label className="block text-xs text-neutral-400 mb-1">
-    Temporary Password
-  </label>
-  <input
-    type="password"
-    required
-    minLength={6}
-    value={teacherPassword}
-    onChange={(e) => setTeacherPassword(e.target.value)}
-    placeholder="Enter temporary password"
-    className="w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500/60"
-  />
-  <p
-    className={`mt-1.5 text-[11px] ${
-      teacherPassword.length > 0 && teacherPassword.length < 6
-        ? "text-red-400"
-        : "text-neutral-500"
-    }`}
-  >
-    Password must contain a minimum of 6 characters.
-  </p>
-</div>
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="rounded-xl border border-white/10 px-4 py-2 text-sm text-neutral-300 hover:bg-white/5 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-semibold px-5 py-2 text-sm cursor-pointer disabled:opacity-50"
-                >
-                  {saving ? "Adding..." : "Create Teacher"}
-                </button>
+              <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.07]">
+                <div className="text-[11px] text-zinc-400">Teacher</div>
+                <div className="text-sm font-semibold text-white mt-2 truncate">
+                  {selectedStudent.teacherName}
+                </div>
+                <div className="text-[11px] font-mono text-zinc-500 mt-0.5 truncate">
+                  {selectedStudent.teacherEmail}
+                </div>
               </div>
-            </form>
+            </div>
           </div>
         </div>
       )}
-    </main>
+
+      {/* CENTERED TEACHER DETAIL MODAL */}
+      {selectedTeacher && (
+        <div
+          onClick={() => setSelectedTeacher(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xl rounded-2xl bg-[#0e1526] border border-white/[0.09] p-6 space-y-5 shadow-2xl max-h-[85vh] overflow-y-auto"
+          >
+            <div className="flex items-start justify-between gap-4 pb-4 border-b border-white/[0.07]">
+              <div className="min-w-0">
+                <h2 className="text-lg font-semibold text-white truncate">
+                  {selectedTeacher.name}
+                </h2>
+                <div className="text-xs font-mono text-zinc-400 mt-1 truncate">
+                  {selectedTeacher.email}
+                </div>
+              </div>
+              <button
+                onClick={() => setSelectedTeacher(null)}
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-xs text-zinc-400 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] transition"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.07]">
+                <div className="text-[11px] text-zinc-400">Batches</div>
+                <div className="text-xl font-semibold font-mono mt-1">
+                  {selectedTeacher.batchCount}
+                </div>
+              </div>
+              <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.07]">
+                <div className="text-[11px] text-zinc-400">Students</div>
+                <div className="text-xl font-semibold font-mono mt-1">
+                  {selectedTeacher.studentCount}
+                </div>
+              </div>
+              <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.07]">
+                <div className="text-[11px] text-zinc-400">Teacher XP</div>
+                <div className="text-xl font-semibold font-mono text-blue-400 mt-1">
+                  {selectedTeacher.teacherXp.toLocaleString()}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-zinc-300">
+                Batches ({selectedTeacher.batches.length})
+              </div>
+              {selectedTeacher.batches.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-white/[0.08] py-5 text-center text-xs text-zinc-500">
+                  No batches yet
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {selectedTeacher.batches.map((b) => (
+                    <div
+                      key={b._id}
+                      className="px-4 py-2.5 rounded-xl bg-white/[0.025] border border-white/[0.06] flex items-center justify-between text-xs"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-white text-sm">{b.name}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 font-mono">
+                          {b.level}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-4 font-mono">
+                        <span className="text-zinc-400">{b.studentCount} students</span>
+                        <span className="text-blue-400 font-semibold">
+                          {b.batchXp.toLocaleString()} XP
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ADD TEACHER MODAL */}
+      {showAddTeacher && (
+        <div
+          onClick={() => setShowAddTeacher(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleAddTeacher}
+            className="w-full max-w-md rounded-2xl bg-[#0e1526] border border-white/[0.09] p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold">Add Teacher</h2>
+              <button
+                type="button"
+                onClick={() => setShowAddTeacher(false)}
+                className="text-zinc-400 hover:text-white text-sm"
+              >
+                ✕
+              </button>
+            </div>
+
+            {formError && (
+              <div className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 px-3 py-2 rounded-lg">
+                {formError}
+              </div>
+            )}
+
+            <div className="space-y-3">
+              <input
+                required
+                placeholder="Teacher Name"
+                value={teacherForm.name}
+                onChange={(e) => setTeacherForm({ ...teacherForm, name: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl text-sm bg-[#090d16] border border-white/[0.09] focus:outline-none focus:border-blue-500"
+              />
+              <input
+                type="email"
+                required
+                placeholder="Teacher Email"
+                value={teacherForm.email}
+                onChange={(e) => setTeacherForm({ ...teacherForm, email: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl text-sm bg-[#090d16] border border-white/[0.09] focus:outline-none focus:border-blue-500"
+              />
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  placeholder="Password"
+                  value={teacherForm.password}
+                  onChange={(e) =>
+                    setTeacherForm({ ...teacherForm, password: e.target.value })
+                  }
+                  className="w-full pr-16 px-3.5 py-2.5 rounded-xl text-sm bg-[#090d16] border border-white/[0.09] focus:outline-none focus:border-blue-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-zinc-400 hover:text-white transition"
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="w-full py-2.5 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-[0_0_20px_rgba(37,99,235,0.35)] disabled:opacity-50"
+            >
+              {saving ? "Creating..." : "Create Teacher"}
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TeachersTable({
+  teachers,
+  loading,
+  onSelect,
+}: {
+  teachers: TeacherItem[];
+  loading: boolean;
+  onSelect: (teacher: TeacherItem) => void;
+}) {
+  return (
+    <div className="rounded-2xl bg-white/[0.03] border border-white/[0.07] overflow-hidden backdrop-blur-md">
+      <table className="w-full text-left text-sm">
+        <thead className="border-b border-white/[0.07] text-[11px] uppercase tracking-wider text-zinc-400">
+          <tr>
+            <th className="px-5 py-3.5">Teacher</th>
+            <th className="px-5 py-3.5">Batches</th>
+            <th className="px-5 py-3.5">Students</th>
+            <th className="px-5 py-3.5">Teacher XP</th>
+            <th className="px-5 py-3.5">Status</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-white/[0.05]">
+          {loading && (
+            <tr>
+              <td colSpan={5} className="px-5 py-8 text-center text-xs text-zinc-500">
+                Loading...
+              </td>
+            </tr>
+          )}
+          {!loading && teachers.length === 0 && (
+            <tr>
+              <td colSpan={5} className="px-5 py-8 text-center text-xs text-zinc-500">
+                No teachers yet
+              </td>
+            </tr>
+          )}
+          {teachers.map((t) => (
+            <tr
+              key={t._id}
+              onClick={() => onSelect(t)}
+              className="cursor-pointer hover:bg-blue-500/[0.07] transition"
+            >
+              <td className="px-5 py-3.5">
+                <div className="font-medium text-white">{t.name}</div>
+                <div className="text-[11px] text-zinc-500 font-mono">{t.email}</div>
+              </td>
+              <td className="px-5 py-3.5 font-mono text-zinc-200">{t.batchCount}</td>
+              <td className="px-5 py-3.5 font-mono text-zinc-200">{t.studentCount}</td>
+              <td className="px-5 py-3.5 font-mono text-blue-400 font-semibold">
+                {t.teacherXp.toLocaleString()} XP
+              </td>
+              <td className="px-5 py-3.5">
+                <span
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-medium capitalize ${
+                    t.status === "active"
+                      ? "bg-emerald-500/15 text-emerald-400"
+                      : "bg-zinc-500/15 text-zinc-400"
+                  }`}
+                >
+                  {t.status}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
