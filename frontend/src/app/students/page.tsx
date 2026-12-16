@@ -184,7 +184,6 @@ export default function StudentHubPage() {
                   className="portal-image"
                 />
               </div>
-
               <div className="portal-center">
                 <h2 className="portal-title">Exam Simulator</h2>
                 <p className="portal-desc">
