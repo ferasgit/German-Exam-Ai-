@@ -10,6 +10,7 @@ export interface IBatch extends Document {
   requireApproval: boolean;
   createdAt: Date;
   updatedAt: Date;
+  level?: string;
 }
 
 const BatchSchema = new Schema<IBatch>(
@@ -38,6 +39,12 @@ const BatchSchema = new Schema<IBatch>(
     maxSeats: { type: Number, default: 40 },
     isLocked: { type: Boolean, default: false },
     requireApproval: { type: Boolean, default: false },
+
+    level: {
+  type: String,
+  enum: ["A1", "A2", "B1", "B2", "C1"],
+  default: "A1",
+},
   },
   { timestamps: true }
 );

@@ -1,336 +1,702 @@
+
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 
-interface BatchRow {
-  id: string;
+type BatchItem = {
+  _id: string;
   name: string;
-  inviteCode: string;
-  maxSeats: number;
+  code: string;
+  level: string;
   studentCount: number;
-  isLocked: boolean;
+  batchXp: number;
+  avgXp: number;
+};
+
+type StudentRow = {
+  _id: string;
+  name: string;
+  email: string;
+  avatar: string | null;
+  xp: number;
+  streak: number;
+  sessions: number;
+  lastActive: string | null;
+  engagement: "active" | "inactive";
+  batchId: string | null;
+  batchName: string;
+  batchCode: string;
+  batchLevel: string;
+  instituteRank: number;
+  isMyStudent: boolean;
+};
+
+type ExaminerDashboardData = {
+  teacher: {
+    name: string;
+    email: string;
+    instituteName: string;
+    instituteCode: string;
+  };
+  stats: {
+    batches: number;
+    students: number;
+    totalXp: number;
+    avgXp: number;
+    activeStudents: number;
+    instituteStudents: number;
+  };
+  batches: BatchItem[];
+  students: StudentRow[];
+  instituteLeaderboard: StudentRow[];
+};
+
+function Avatar({ name, src, size = "sm" }: { name: string; src: string | null; size?: "sm" | "md" }) {
+  const initials = (name || "ST")
+    .split(" ")
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+  const dim = size === "md" ? "w-10 h-10 text-xs" : "w-8 h-8 text-[11px]";
+
+  if (src) {
+    return (
+      <img
+        src={src}
+        alt={name}
+        className={`${dim} rounded-full object-cover border border-emerald-500/30 shrink-0`}
+      />
+    );
+  }
+  return (
+    <div
+      className={`${dim} rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-semibold flex items-center justify-center shrink-0`}
+    >
+      {initials}
+    </div>
+  );
 }
 
-export default function ExaminerDashboardPage() {
+export default function ExaminerConsolePage() {
   const router = useRouter();
+  const [tab, setTab] = useState<"batches" | "students" | "leaderboard">("batches");
+  const [data, setData] = useState<ExaminerDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [teacher, setTeacher] = useState({ name: "", email: "" });
-  const [institute, setInstitute] = useState({ name: "", code: "" });
-  const [stats, setStats] = useState({ batchesCount: 0, totalStudents: 0 });
-  const [batches, setBatches] = useState<BatchRow[]>([]);
 
-  // Create Batch Modal
-  const [showModal, setShowModal] = useState(false);
-  const [batchName, setBatchName] = useState("");
-  const [maxSeats, setMaxSeats] = useState("40");
-  const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  // Copy link state
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  useEffect(() => {
-    const loadBatches = async () => {
-      try {
-        const res = await fetch("/api/examiner/batches");
-        if (res.status === 401) {
-          router.push("/login/examiner");
-          return;
-        }
-        if (!res.ok) return;
-        const data = await res.json();
-        setTeacher(data.teacher);
-        setInstitute(data.institute);
-        setStats(data.stats);
-        setBatches(data.batches || []);
-      } finally {
-        setLoading(false);
+  // Students filters
+  const [studentSearch, setStudentSearch] = useState("");
+  const [studentBatchFilter, setStudentBatchFilter] = useState("all");
+
+  // Leaderboard mode & batch filter
+  const [lbMode, setLbMode] = useState<"institute" | "batch">("institute");
+  const [lbBatchId, setLbBatchId] = useState<string>("");
+
+  // Create Batch Modal
+  const [showCreateBatch, setShowCreateBatch] = useState(false);
+  const [batchForm, setBatchForm] = useState({ name: "", level: "A1", code: "" });
+  const [batchError, setBatchError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const loadData = useCallback(async () => {
+    try {
+      const res = await fetch("/api/examiner/dashboard", { cache: "no-store" });
+      if (res.status === 401) {
+        router.push("/login/examiner");
+        return;
       }
-    };
-    loadBatches();
+      if (res.ok) {
+        const json: ExaminerDashboardData = await res.json();
+        setData(json);
+        setLbBatchId((prev) => prev || json.batches[0]?._id || "");
+      }
+    } finally {
+      setLoading(false);
+    }
   }, [router]);
 
-  const handleCreateBatch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setFeedback(null);
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
+  function copyInviteLink(batch: BatchItem) {
+  const url = `${window.location.origin}/join/${encodeURIComponent(batch.code)}`;
+  navigator.clipboard.writeText(url);
+  setCopiedId(batch._id);
+  setTimeout(() => setCopiedId(null), 1800);
+}
+
+  async function handleCreateBatch(e: React.FormEvent) {
+    e.preventDefault();
+    setBatchError("");
+    setSaving(true);
     try {
-      const res = await fetch("/api/examiner/batches", {
+      const res = await fetch("/api/examiner/dashboard", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: batchName.trim(),
-          maxSeats: Number(maxSeats) || 40,
-        }),
+        body: JSON.stringify(batchForm),
       });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to create batch.");
-
-      setBatches((prev) => [data.batch, ...prev]);
-      setStats((prev) => ({ ...prev, batchesCount: prev.batchesCount + 1 }));
-      setShowModal(false);
-      setBatchName("");
-      setMaxSeats("40");
-      setFeedback("Batch created! Copy the invite link to share with your students.");
-    } catch (err: unknown) {
-      setFeedback(err instanceof Error ? err.message : "Error creating batch.");
+      const json = await res.json();
+      if (!res.ok) {
+        setBatchError(json.error || "Failed to create batch");
+      } else {
+        setShowCreateBatch(false);
+        setBatchForm({ name: "", level: "A1", code: "" });
+        await loadData();
+      }
     } finally {
       setSaving(false);
     }
-  };
-
-  const handleToggleLock = async (batch: BatchRow) => {
-    try {
-      const res = await fetch("/api/examiner/batches", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ batchId: batch.id, isLocked: !batch.isLocked }),
-      });
-
-      if (!res.ok) return;
-      setBatches((prev) =>
-        prev.map((b) =>
-          b.id === batch.id ? { ...b, isLocked: !batch.isLocked } : b
-        )
-      );
-    } catch {
-      // Ignore network error
-    }
-  };
-
-  const handleCopyInviteLink = (batch: BatchRow) => {
-    const link = `${window.location.origin}/join/${batch.inviteCode}`;
-    navigator.clipboard.writeText(link);
-    setCopiedId(batch.id);
-    setTimeout(() => setCopiedId(null), 2000);
-  };
-
-  const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-    router.push("/login/examiner");
-  };
-
-  if (loading) {
-    return (
-      <main className="min-h-screen bg-[#07090e] text-neutral-400 flex items-center justify-center text-sm">
-        Loading Teacher Console...
-      </main>
-    );
   }
 
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/login/examiner");
+  }
+
+  const filteredStudents = (data?.students || []).filter((s) => {
+    const matchesBatch =
+      studentBatchFilter === "all" || s.batchId === studentBatchFilter;
+    const q = studentSearch.toLowerCase();
+    const matchesSearch =
+      s.name.toLowerCase().includes(q) ||
+      s.email.toLowerCase().includes(q) ||
+      s.batchCode.toLowerCase().includes(q) ||
+      s.batchName.toLowerCase().includes(q);
+    return matchesBatch && matchesSearch;
+  });
+
+  const activeLeaderboard =
+    lbMode === "institute"
+      ? data?.instituteLeaderboard || []
+      : (data?.instituteLeaderboard || [])
+          .filter((s) => s.batchId === lbBatchId)
+          .sort((a, b) => b.xp - a.xp);
+
   return (
-    <main className="min-h-screen bg-[#07090e] text-white flex">
+    <div className="min-h-screen bg-[#060c0a] text-zinc-100 flex relative overflow-hidden">
+      {/* Subtle emerald ambient glows */}
+      <div className="pointer-events-none fixed -top-40 right-[-8%] w-[520px] h-[520px] rounded-full bg-emerald-500/12 blur-[140px]" />
+      <div className="pointer-events-none fixed bottom-[-20%] left-[14%] w-[420px] h-[420px] rounded-full bg-teal-600/10 blur-[140px]" />
+
       {/* Sidebar */}
-      <aside className="w-64 border-r border-white/10 bg-[#0b0e17] p-6 flex flex-col justify-between">
+      <aside className="w-64 shrink-0 border-r border-white/[0.07] bg-[#09120f]/85 backdrop-blur-xl flex flex-col justify-between p-5 z-10">
         <div>
-          <div className="flex items-center gap-3 mb-8">
-            <div className="h-10 w-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center font-bold text-emerald-400">
+          <div className="flex items-center gap-3 pb-6 mb-6 border-b border-white/[0.07]">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-emerald-600 text-[#04140e] flex items-center justify-center font-bold text-sm shadow-[0_0_20px_rgba(16,185,129,0.35)]">
               TC
             </div>
             <div className="min-w-0">
-              <div className="font-bold text-sm truncate">{teacher.name}</div>
+              <div className="font-semibold text-sm tracking-tight truncate">
+                {data?.teacher.name || "Teacher"}
+              </div>
               <div className="text-[11px] text-emerald-400 truncate">
-                {institute.name}
+                {data?.teacher.instituteName || "Institute"}
               </div>
             </div>
           </div>
 
-          <div className="text-[11px] uppercase tracking-widest text-neutral-500 mb-3">
+          <div className="text-[10px] uppercase tracking-[0.18em] text-zinc-500 font-semibold px-3 mb-2">
             Workspace
           </div>
+
           <nav className="space-y-1.5">
-            <div className="w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-              My Batches
-            </div>
+            {[
+              { id: "batches", label: "Batches", count: data?.stats.batches ?? 0 },
+              { id: "students", label: "Students", count: data?.stats.students ?? 0 },
+              { id: "leaderboard", label: "Leaderboard", count: null },
+            ].map((item) => {
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setTab(item.id as any)}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                    active
+                      ? "bg-emerald-500/15 text-white border border-emerald-500/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+                      : "text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] border border-transparent"
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {item.count !== null && (
+                    <span
+                      className={`text-[11px] font-mono px-2 py-0.5 rounded-md ${
+                        active
+                          ? "bg-emerald-500/20 text-emerald-300"
+                          : "bg-white/[0.06] text-zinc-400"
+                      }`}
+                    >
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </nav>
         </div>
 
-        <button
-          onClick={handleLogout}
-          className="w-full rounded-xl border border-white/10 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-300 py-2 text-xs text-neutral-400 transition cursor-pointer"
-        >
-          Sign Out
-        </button>
-      </aside>
-
-      {/* Main Content */}
-      <section className="flex-1 flex flex-col">
-        <header className="h-16 border-b border-white/10 px-8 flex items-center justify-between bg-[#0a0d14]">
-          <div>
-            <span className="text-[11px] uppercase tracking-widest text-emerald-400 font-semibold">
-              Teacher Console · {institute.code}
+        <div className="space-y-3">
+          <div className="px-3.5 py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-between text-xs">
+            <span className="text-zinc-400">Code</span>
+            <span className="font-mono text-emerald-400">
+              {data?.teacher.instituteCode || "—"}
             </span>
-            <h1 className="text-lg font-bold">Batch Management</h1>
           </div>
 
           <button
-            onClick={() => setShowModal(true)}
-            className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold px-4 py-2 text-sm transition cursor-pointer"
+            onClick={handleLogout}
+            className="w-full py-2.5 rounded-xl text-xs font-medium text-zinc-300 border border-white/[0.08] bg-white/[0.02] hover:border-emerald-500/40 hover:text-white transition"
           >
-            + Create Batch
+            Sign Out
           </button>
-        </header>
+        </div>
+      </aside>
 
-        <div className="p-8 space-y-6">
-          {feedback && (
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
-              {feedback}
+      {/* Main Content */}
+      <main className="flex-1 p-8 overflow-y-auto z-10">
+        {/* Top Bar */}
+        <header className="flex items-center justify-between mb-8">
+          <div>
+            <div className="text-[11px] uppercase tracking-[0.2em] text-emerald-400 font-semibold font-mono">
+              Teacher Console · {data?.teacher.instituteCode || "—"}
             </div>
-          )}
-
-          {/* Stats */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="rounded-2xl border border-white/10 bg-[#0b0e17] p-5">
-              <div className="text-2xl font-bold">{stats.batchesCount}</div>
-              <div className="text-xs text-neutral-400 mt-1">Active Batches</div>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-[#0b0e17] p-5">
-              <div className="text-2xl font-bold">{stats.totalStudents}</div>
-              <div className="text-xs text-neutral-400 mt-1">
-                Enrolled Students
-              </div>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-[#0b0e17] p-5">
-              <div className="text-2xl font-bold text-emerald-400">Live</div>
-              <div className="text-xs text-neutral-400 mt-1">
-                Invite Link System
-              </div>
-            </div>
+            <h1 className="text-2xl font-semibold tracking-tight mt-0.5 capitalize">
+              {tab}
+            </h1>
           </div>
 
-          {/* Batches Table */}
-          <div className="rounded-2xl border border-white/10 bg-[#0b0e17] overflow-hidden">
-            <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
-              <h2 className="font-semibold text-sm">Your Batches</h2>
-              <span className="text-xs text-neutral-400">
-                {batches.length} total
-              </span>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={loadData}
+              className="px-3.5 py-2 rounded-xl text-xs font-medium bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:bg-white/[0.08] transition"
+            >
+              Refresh
+            </button>
+            <button
+              onClick={() => setShowCreateBatch(true)}
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-[#04140e] shadow-[0_0_24px_rgba(16,185,129,0.35)] transition"
+            >
+              + Create Batch
+            </button>
+          </div>
+        </header>
+
+        {/* BATCHES TAB */}
+        {tab === "batches" && (
+          <div className="space-y-6">
+            {/* KPI Strip */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {[
+                { label: "Active Batches", value: data?.stats.batches ?? 0 },
+                { label: "Students", value: data?.stats.students ?? 0 },
+                {
+                  label: "Total Batch XP",
+                  value: (data?.stats.totalXp ?? 0).toLocaleString(),
+                  accent: true,
+                },
+                {
+                  label: "Active (7d)",
+                  value: `${data?.stats.activeStudents ?? 0}/${data?.stats.students ?? 0}`,
+                },
+              ].map((kpi) => (
+                <div
+                  key={kpi.label}
+                  className="p-5 rounded-2xl bg-white/[0.03] border border-white/[0.07] backdrop-blur-md hover:border-emerald-500/35 transition"
+                >
+                  <div className="text-xs text-zinc-400">{kpi.label}</div>
+                  <div
+                    className={`text-3xl font-semibold tracking-tight mt-2 font-mono ${
+                      kpi.accent ? "text-emerald-400" : "text-white"
+                    }`}
+                  >
+                    {loading ? "—" : kpi.value}
+                  </div>
+                </div>
+              ))}
             </div>
 
-            {batches.length === 0 ? (
-              <div className="p-10 text-center text-sm text-neutral-400">
-                No batches created yet. Click{" "}
-                <span className="text-emerald-400">+ Create Batch</span> to generate your first student invite link.
+            {/* Batches Grid */}
+            {loading ? (
+              <div className="text-xs text-zinc-500 py-10 text-center">Loading...</div>
+            ) : (data?.batches || []).length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-white/[0.09] bg-white/[0.015] py-12 text-center text-xs text-zinc-500">
+                No batches yet
               </div>
             ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {(data?.batches || []).map((b) => (
+                  <div
+                    key={b._id}
+                    className="p-5 rounded-2xl bg-white/[0.03] border border-white/[0.07] hover:border-emerald-500/35 transition flex flex-col justify-between gap-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-semibold text-base text-white truncate">
+                            {b.name}
+                          </h3>
+                          <span className="px-2 py-0.5 rounded-md text-[11px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            {b.level}
+                          </span>
+                        </div>
+                        <div className="text-xs font-mono text-zinc-400 mt-1">
+                          {b.code}
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => copyInviteLink(b)}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-medium border transition shrink-0 ${
+                          copiedId === b._id
+                            ? "bg-emerald-500/20 border-emerald-400/50 text-emerald-300"
+                            : "bg-white/[0.04] border-white/[0.09] text-zinc-300 hover:border-emerald-500/40 hover:text-white"
+                        }`}
+                      >
+                        {copiedId === b._id ? "Copied ✓" : "Copy Link"}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/[0.06] text-xs">
+                      <div>
+                        <div className="text-zinc-500 text-[11px]">Students</div>
+                        <div className="font-mono font-semibold text-white mt-0.5">
+                          {b.studentCount}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-zinc-500 text-[11px]">Batch XP</div>
+                        <div className="font-mono font-semibold text-emerald-400 mt-0.5">
+                          {b.batchXp.toLocaleString()}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-zinc-500 text-[11px]">Avg XP</div>
+                        <div className="font-mono font-semibold text-zinc-200 mt-0.5">
+                          {b.avgXp.toLocaleString()}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* STUDENTS TAB */}
+        {tab === "students" && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-3 flex-1 min-w-[260px]">
+                <input
+                  type="text"
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                  placeholder="Search name, email, or batch code..."
+                  className="w-full max-w-sm px-4 py-2.5 rounded-xl text-sm bg-white/[0.03] border border-white/[0.08] focus:outline-none focus:border-emerald-500/60 placeholder:text-zinc-500"
+                />
+
+                <select
+                  value={studentBatchFilter}
+                  onChange={(e) => setStudentBatchFilter(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl text-xs bg-[#0b1512] border border-white/[0.08] text-zinc-200 focus:outline-none focus:border-emerald-500/60"
+                >
+                  <option value="all">All Batches</option>
+                  {(data?.batches || []).map((b) => (
+                    <option key={b._id} value={b._id}>
+                      {b.name} ({b.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-3 text-xs font-mono text-zinc-400">
+                <span>
+                  Showing: <strong className="text-white">{filteredStudents.length}</strong>
+                </span>
+                <span className="text-zinc-700">•</span>
+                <span>
+                  Avg XP:{" "}
+                  <strong className="text-emerald-400">
+                    {(data?.stats.avgXp ?? 0).toLocaleString()}
+                  </strong>
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-white/[0.03] border border-white/[0.07] overflow-hidden backdrop-blur-md">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-white/10 text-xs text-neutral-400 bg-white/[0.02]">
+                <thead className="border-b border-white/[0.07] text-[11px] uppercase tracking-wider text-zinc-400">
                   <tr>
-                    <th className="px-6 py-3">Batch Name</th>
-                    <th className="px-6 py-3">Invite Code</th>
-                    <th className="px-6 py-3">Seats</th>
-                    <th className="px-6 py-3">Status</th>
-                    <th className="px-6 py-3 text-right">Actions</th>
+                    <th className="px-5 py-3.5">Student</th>
+                    <th className="px-5 py-3.5">Batch</th>
+                    <th className="px-5 py-3.5">Inst. Rank</th>
+                    <th className="px-5 py-3.5">XP</th>
+                    <th className="px-5 py-3.5">Activity</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5">
-                  {batches.map((b) => (
-                    <tr key={b.id} className="hover:bg-white/[0.02]">
-                      <td className="px-6 py-4 font-medium">{b.name}</td>
-                      <td className="px-6 py-4 font-mono text-emerald-400">
-                        {b.inviteCode}
+                <tbody className="divide-y divide-white/[0.05]">
+                  {loading && (
+                    <tr>
+                      <td colSpan={5} className="px-5 py-8 text-center text-xs text-zinc-500">
+                        Loading...
                       </td>
-                      <td className="px-6 py-4 text-neutral-300">
-                        {b.studentCount} / {b.maxSeats}
+                    </tr>
+                  )}
+                  {!loading && filteredStudents.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="px-5 py-8 text-center text-xs text-zinc-500">
+                        No students found
                       </td>
-                      <td className="px-6 py-4">
+                    </tr>
+                  )}
+                  {filteredStudents.map((s) => (
+                    <tr
+                      key={s._id}
+                      onClick={() => router.push(`/examiner/students/${s._id}`)}
+                      className="cursor-pointer hover:bg-emerald-500/[0.07] transition"
+                    >
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-3">
+                          <Avatar name={s.name} src={s.avatar} />
+                          <div className="min-w-0">
+                            <div className="font-medium text-white truncate">{s.name}</div>
+                            <div className="text-[11px] text-zinc-500 font-mono truncate">
+                              {s.email}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <div className="text-zinc-200 text-xs font-medium">{s.batchName}</div>
+                        <div className="text-[11px] text-zinc-500 font-mono">
+                          {s.batchCode}
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5 font-mono text-zinc-300">
+                        #{s.instituteRank}
+                      </td>
+                      <td className="px-5 py-3.5 font-mono text-emerald-400 font-semibold">
+                        {s.xp.toLocaleString()} XP
+                      </td>
+                      <td className="px-5 py-3.5">
                         <span
-                          className={`px-2.5 py-1 rounded-full text-xs ${
-                            b.isLocked
-                              ? "bg-red-500/15 text-red-400"
-                              : "bg-emerald-500/15 text-emerald-400"
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-medium capitalize ${
+                            s.engagement === "active"
+                              ? "bg-emerald-500/15 text-emerald-400"
+                              : "bg-amber-500/15 text-amber-400"
                           }`}
                         >
-                          {b.isLocked ? "Locked" : "Open"}
+                          {s.engagement === "active" ? "Active" : "Needs Focus"}
                         </span>
-                      </td>
-                      <td className="px-6 py-4 text-right space-x-2">
-                        <button
-                          onClick={() => handleCopyInviteLink(b)}
-                          className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 px-3 py-1.5 text-xs font-medium transition cursor-pointer"
-                        >
-                          {copiedId === b.id ? "Copied!" : "Copy Invite Link"}
-                        </button>
-                        <button
-                          onClick={() => handleToggleLock(b)}
-                          className="rounded-lg border border-white/10 hover:bg-white/5 text-neutral-300 px-3 py-1.5 text-xs transition cursor-pointer"
-                        >
-                          {b.isLocked ? "Unlock" : "Lock"}
-                        </button>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            )}
+            </div>
           </div>
-        </div>
-      </section>
+        )}
 
-      {/* Create Batch Modal */}
-      {showModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0b0e17] p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-lg font-bold">Create New Batch</h2>
+        {/* LEADERBOARD TAB */}
+        {tab === "leaderboard" && (
+          <div className="space-y-5">
+            {/* Switcher Bar */}
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <div className="inline-flex p-1 rounded-xl bg-white/[0.03] border border-white/[0.08]">
+                <button
+                  onClick={() => setLbMode("institute")}
+                  className={`px-4 py-1.5 rounded-lg text-xs font-medium transition ${
+                    lbMode === "institute"
+                      ? "bg-emerald-500 text-[#04140e] font-semibold"
+                      : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  Institute ({data?.stats.instituteStudents ?? 0})
+                </button>
+                <button
+                  onClick={() => setLbMode("batch")}
+                  className={`px-4 py-1.5 rounded-lg text-xs font-medium transition ${
+                    lbMode === "batch"
+                      ? "bg-emerald-500 text-[#04140e] font-semibold"
+                      : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  Batch-wise
+                </button>
+              </div>
+
+              {lbMode === "batch" && (
+                <select
+                  value={lbBatchId}
+                  onChange={(e) => setLbBatchId(e.target.value)}
+                  className="px-3.5 py-2 rounded-xl text-xs bg-[#0b1512] border border-white/[0.08] text-zinc-200 focus:outline-none focus:border-emerald-500/60"
+                >
+                  {(data?.batches || []).map((b) => (
+                    <option key={b._id} value={b._id}>
+                      {b.name} ({b.code})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {/* Leaderboard Table */}
+            <div className="rounded-2xl bg-white/[0.03] border border-white/[0.07] overflow-hidden backdrop-blur-md">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-white/[0.07] text-[11px] uppercase tracking-wider text-zinc-400">
+                  <tr>
+                    <th className="px-5 py-3.5 w-20">Rank</th>
+                    <th className="px-5 py-3.5">Student</th>
+                    <th className="px-5 py-3.5">Batch</th>
+                    <th className="px-5 py-3.5">Streak</th>
+                    <th className="px-5 py-3.5 text-right">XP</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.05]">
+                  {activeLeaderboard.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="px-5 py-8 text-center text-xs text-zinc-500">
+                        No rankings yet
+                      </td>
+                    </tr>
+                  )}
+                  {activeLeaderboard.map((s, idx) => {
+                    const rank = idx + 1;
+                    const rankBadge =
+                      rank === 1
+                        ? "bg-amber-400/20 text-amber-300 border-amber-400/40"
+                        : rank === 2
+                        ? "bg-zinc-300/15 text-zinc-200 border-zinc-300/35"
+                        : rank === 3
+                        ? "bg-orange-400/15 text-orange-300 border-orange-400/35"
+                        : "bg-white/[0.04] text-zinc-400 border-white/[0.07]";
+
+                    return (
+                      <tr
+                        key={s._id}
+                        onClick={() => router.push(`/examiner/students/${s._id}`)}
+                        className="cursor-pointer hover:bg-emerald-500/[0.07] transition"
+                      >
+                        <td className="px-5 py-3.5">
+                          <span
+                            className={`inline-flex items-center justify-center w-8 h-7 rounded-lg text-xs font-mono font-semibold border ${rankBadge}`}
+                          >
+                            #{rank}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center gap-3">
+                            <Avatar name={s.name} src={s.avatar} />
+                            <div className="min-w-0">
+                              <div className="font-medium text-white truncate flex items-center gap-2">
+                                <span>{s.name}</span>
+                                {lbMode === "institute" && s.isMyStudent && (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-mono">
+                                    My Batch
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-zinc-500 font-mono truncate">
+                                {s.email}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-5 py-3.5 font-mono text-xs text-zinc-300">
+                          {s.batchCode}
+                        </td>
+                        <td className="px-5 py-3.5 font-mono text-xs text-zinc-400">
+                          {s.streak}d
+                        </td>
+                        <td className="px-5 py-3.5 text-right font-mono text-emerald-400 font-semibold">
+                          {s.xp.toLocaleString()} XP
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* CREATE BATCH MODAL */}
+      {showCreateBatch && (
+        <div
+          onClick={() => setShowCreateBatch(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleCreateBatch}
+            className="w-full max-w-md rounded-2xl bg-[#0b1613] border border-white/[0.09] p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold">Create Batch</h2>
               <button
-                onClick={() => setShowModal(false)}
-                className="text-neutral-400 hover:text-white text-sm cursor-pointer"
+                type="button"
+                onClick={() => setShowCreateBatch(false)}
+                className="text-zinc-400 hover:text-white text-sm"
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={handleCreateBatch} className="space-y-4">
-              <div>
-                <label className="block text-xs text-neutral-400 mb-1">
-                  Batch Name
-                </label>
+            {batchError && (
+              <div className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 px-3 py-2 rounded-lg">
+                {batchError}
+              </div>
+            )}
+
+            <div className="space-y-3">
+              <input
+                required
+                placeholder="Batch Name (e.g. Morning B1)"
+                value={batchForm.name}
+                onChange={(e) => setBatchForm({ ...batchForm, name: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl text-sm bg-[#060c0a] border border-white/[0.09] focus:outline-none focus:border-emerald-500"
+              />
+
+              <div className="grid grid-cols-2 gap-3">
+                <select
+                  value={batchForm.level}
+                  onChange={(e) => setBatchForm({ ...batchForm, level: e.target.value })}
+                  className="px-3.5 py-2.5 rounded-xl text-sm bg-[#060c0a] border border-white/[0.09] focus:outline-none focus:border-emerald-500"
+                >
+                  {["A1", "A2", "B1", "B2", "C1"].map((lvl) => (
+                    <option key={lvl} value={lvl}>
+                      Level {lvl}
+                    </option>
+                  ))}
+                </select>
+
                 <input
-                  required
-                  value={batchName}
-                  onChange={(e) => setBatchName(e.target.value)}
-                  placeholder="e.g., B1 Morning Batch"
-                  className="w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500/60"
+                  placeholder="Code (auto if empty)"
+                  value={batchForm.code}
+                  onChange={(e) =>
+                    setBatchForm({ ...batchForm, code: e.target.value.toUpperCase() })
+                  }
+                  className="px-3.5 py-2.5 rounded-xl text-sm font-mono bg-[#060c0a] border border-white/[0.09] focus:outline-none focus:border-emerald-500"
                 />
               </div>
+            </div>
 
-              <div>
-                <label className="block text-xs text-neutral-400 mb-1">
-                  Maximum Seats
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={500}
-                  required
-                  value={maxSeats}
-                  onChange={(e) => setMaxSeats(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500/60"
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="rounded-xl border border-white/10 px-4 py-2 text-sm text-neutral-300 hover:bg-white/5 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold px-5 py-2 text-sm cursor-pointer disabled:opacity-50"
-                >
-                  {saving ? "Creating..." : "Create Batch"}
-                </button>
-              </div>
-            </form>
-          </div>
+            <button
+              type="submit"
+              disabled={saving}
+              className="w-full py-2.5 rounded-xl text-sm font-semibold bg-emerald-500 hover:bg-emerald-400 text-[#04140e] shadow-[0_0_20px_rgba(16,185,129,0.35)] disabled:opacity-50"
+            >
+              {saving ? "Creating..." : "Create Batch"}
+            </button>
+          </form>
         </div>
       )}
-    </main>
+    </div>
   );
 }
