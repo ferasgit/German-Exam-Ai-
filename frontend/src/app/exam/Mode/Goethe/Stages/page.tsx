@@ -16,14 +16,14 @@ const LEVELS: StageLevel[] = [
   },
   {
     code: "A2",
-    href: "/",
+    href: `${BASE}/A2`,
     name: "Goethe-Zertifikat A2",
     description: "Talk about daily life, plans and short everyday topics.",
     meta: ["Elementary", "Daily life"],
   },
   {
     code: "B1",
-    href: "/",
+    href: `${BASE}/B1`,
     name: "Goethe-Zertifikat B1",
     description: "Present a topic, share opinions and plan something with a partner.",
     meta: ["Intermediate", "Pair exam", "15 min"],
