@@ -102,11 +102,14 @@ export async function GET() {
 
     const batchMap = new Map<string, any>();
     for (const b of allBatches) {
+      const code = b.code || b.inviteCode || "—";
+      const inferredLevel = code.match(/^(A1|A2|B1|B2|C1)-/i)?.[1]?.toUpperCase();
       batchMap.set(String(b._id), {
         _id: String(b._id),
         name: b.name || "Untitled Batch",
-        code: b.code || b.inviteCode || "—",
-        level: b.level || "A1",
+        code,
+        level: b.level || inferredLevel || "A1",
+        maxCapacity: Number(b.maxCapacity ?? 30),
         ownerId: String(b.examinerId || b.teacherId || b.createdBy || ""),
         createdAt: b.createdAt,
       });
@@ -168,6 +171,7 @@ export async function GET() {
         name: b.name,
         code: b.code,
         level: b.level,
+        maxCapacity: b.maxCapacity,
         studentCount: bStudents.length,
         batchXp,
         avgXp: bStudents.length ? Math.round(batchXp / bStudents.length) : 0,
@@ -211,36 +215,49 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { name, level = "A1", code } = await req.json();
+    const { name, level = "A1", maxCapacity = 30 } = await req.json();
     if (!name?.trim()) {
       return NextResponse.json({ error: "Batch name is required." }, { status: 400 });
     }
 
-    const randomSuffix = crypto.randomBytes(2).toString("hex").toUpperCase();
-    const cleanCode = (code?.trim() || `${level}-${randomSuffix}`)
-      .toUpperCase()
-      .replace(/[^A-Z0-9-]/g, "");
-
-    const existing = await Batch.findOne({
-      $or: [{ code: cleanCode }, { inviteCode: cleanCode }],
-    });
-    if (existing) {
+    const parsedCapacity = Number(maxCapacity);
+    if (!Number.isFinite(parsedCapacity) || parsedCapacity < 1) {
       return NextResponse.json(
-        { error: "Batch code already exists. Try another code." },
-        { status: 409 }
+        { error: "Max capacity must be at least 1." },
+        { status: 400 }
       );
     }
 
+    const cleanLevel = String(level).toUpperCase();
+
+    // Auto-generate a unique batch code (e.g. B2-4F9A)
+    let cleanCode = "";
+    for (let i = 0; i < 5; i++) {
+      const candidate = `${cleanLevel}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+      const exists = await Batch.findOne({
+        $or: [{ code: candidate }, { inviteCode: candidate }],
+      });
+      if (!exists) {
+        cleanCode = candidate;
+        break;
+      }
+    }
+
+    if (!cleanCode) {
+      return NextResponse.json({ error: "Could not generate batch code." }, { status: 500 });
+    }
+
     await Batch.create({
-  name: name.trim(),
-  level,
-  code: cleanCode,
-  inviteCode: cleanCode,
-  instituteId: ctx.instituteId,
-  examinerId: ctx.userId,
-  teacherId: ctx.userId,
-  createdBy: ctx.userId,
-} as any);
+      name: name.trim(),
+      level: cleanLevel,
+      maxCapacity: Math.floor(parsedCapacity),
+      code: cleanCode,
+      inviteCode: cleanCode,
+      instituteId: ctx.instituteId,
+      examinerId: ctx.userId,
+      teacherId: ctx.userId,
+      createdBy: ctx.userId,
+    } as any);
 
     return NextResponse.json({ ok: true, code: cleanCode }, { status: 201 });
   } catch (error) {

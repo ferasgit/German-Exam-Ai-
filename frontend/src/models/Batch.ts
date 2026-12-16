@@ -11,6 +11,7 @@ export interface IBatch extends Document {
   createdAt: Date;
   updatedAt: Date;
   level?: string;
+  maxCapacity?: number;
 }
 
 const BatchSchema = new Schema<IBatch>(
@@ -41,10 +42,15 @@ const BatchSchema = new Schema<IBatch>(
     requireApproval: { type: Boolean, default: false },
 
     level: {
-  type: String,
-  enum: ["A1", "A2", "B1", "B2", "C1"],
-  default: "A1",
-},
+    type: String,
+    enum: ["A1", "A2", "B1", "B2", "C1"],
+    default: "A1",
+    },
+    maxCapacity: {
+    type: Number,
+    default: 30,
+    min: 1,
+    },
   },
   { timestamps: true }
 );

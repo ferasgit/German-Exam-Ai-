@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
@@ -9,11 +8,28 @@ type BatchItem = {
   name: string;
   code: string;
   level: string;
+  maxCapacity: number;
   studentCount: number;
   batchXp: number;
   avgXp: number;
 };
 
+function getLevelBadgeStyle(level: string) {
+  switch (level.toUpperCase()) {
+    case "A1":
+      return "bg-emerald-500/15 text-emerald-400 border-emerald-500/35";
+    case "A2":
+      return "bg-sky-500/15 text-sky-400 border-sky-500/35";
+    case "B1":
+      return "bg-orange-500/15 text-orange-400 border-orange-500/35";
+    case "B2":
+      return "bg-rose-500/15 text-rose-400 border-rose-500/35";
+    case "C1":
+      return "bg-violet-500/15 text-violet-400 border-violet-500/35";
+    default:
+      return "bg-emerald-500/15 text-emerald-400 border-emerald-500/35";
+  }
+}
 type StudentRow = {
   _id: string;
   name: string;
@@ -52,7 +68,15 @@ type ExaminerDashboardData = {
   instituteLeaderboard: StudentRow[];
 };
 
-function Avatar({ name, src, size = "sm" }: { name: string; src: string | null; size?: "sm" | "md" }) {
+function Avatar({
+  name,
+  src,
+  size = "sm",
+}: {
+  name: string;
+  src: string | null;
+  size?: "sm" | "md";
+}) {
   const initials = (name || "ST")
     .split(" ")
     .map((w) => w[0])
@@ -81,7 +105,9 @@ function Avatar({ name, src, size = "sm" }: { name: string; src: string | null; 
 
 export default function ExaminerConsolePage() {
   const router = useRouter();
-  const [tab, setTab] = useState<"batches" | "students" | "leaderboard">("batches");
+  const [tab, setTab] = useState<"batches" | "students" | "leaderboard">(
+    "batches",
+  );
   const [data, setData] = useState<ExaminerDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -98,7 +124,11 @@ export default function ExaminerConsolePage() {
 
   // Create Batch Modal
   const [showCreateBatch, setShowCreateBatch] = useState(false);
-  const [batchForm, setBatchForm] = useState({ name: "", level: "A1", code: "" });
+  const [batchForm, setBatchForm] = useState({
+    name: "",
+    level: "A1",
+    maxCapacity: "30",
+  });
   const [batchError, setBatchError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -124,11 +154,11 @@ export default function ExaminerConsolePage() {
   }, [loadData]);
 
   function copyInviteLink(batch: BatchItem) {
-  const url = `${window.location.origin}/join/${encodeURIComponent(batch.code)}`;
-  navigator.clipboard.writeText(url);
-  setCopiedId(batch._id);
-  setTimeout(() => setCopiedId(null), 1800);
-}
+    const url = `${window.location.origin}/join/${encodeURIComponent(batch.code)}`;
+    navigator.clipboard.writeText(url);
+    setCopiedId(batch._id);
+    setTimeout(() => setCopiedId(null), 1800);
+  }
 
   async function handleCreateBatch(e: React.FormEvent) {
     e.preventDefault();
@@ -138,14 +168,18 @@ export default function ExaminerConsolePage() {
       const res = await fetch("/api/examiner/dashboard", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(batchForm),
+        body: JSON.stringify({
+          name: batchForm.name,
+          level: batchForm.level,
+          maxCapacity: Number(batchForm.maxCapacity) || 30,
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
         setBatchError(json.error || "Failed to create batch");
       } else {
         setShowCreateBatch(false);
-        setBatchForm({ name: "", level: "A1", code: "" });
+        setBatchForm({ name: "", level: "A1", maxCapacity: "30" });
         await loadData();
       }
     } finally {
@@ -206,8 +240,16 @@ export default function ExaminerConsolePage() {
 
           <nav className="space-y-1.5">
             {[
-              { id: "batches", label: "Batches", count: data?.stats.batches ?? 0 },
-              { id: "students", label: "Students", count: data?.stats.students ?? 0 },
+              {
+                id: "batches",
+                label: "Batches",
+                count: data?.stats.batches ?? 0,
+              },
+              {
+                id: "students",
+                label: "Students",
+                count: data?.stats.students ?? 0,
+              },
               { id: "leaderboard", label: "Leaderboard", count: null },
             ].map((item) => {
               const active = tab === item.id;
@@ -321,7 +363,9 @@ export default function ExaminerConsolePage() {
 
             {/* Batches Grid */}
             {loading ? (
-              <div className="text-xs text-zinc-500 py-10 text-center">Loading...</div>
+              <div className="text-xs text-zinc-500 py-10 text-center">
+                Loading...
+              </div>
             ) : (data?.batches || []).length === 0 ? (
               <div className="rounded-2xl border border-dashed border-white/[0.09] bg-white/[0.015] py-12 text-center text-xs text-zinc-500">
                 No batches yet
@@ -339,7 +383,11 @@ export default function ExaminerConsolePage() {
                           <h3 className="font-semibold text-base text-white truncate">
                             {b.name}
                           </h3>
-                          <span className="px-2 py-0.5 rounded-md text-[11px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold border ${getLevelBadgeStyle(
+                              b.level,
+                            )}`}
+                          >
                             {b.level}
                           </span>
                         </div>
@@ -362,13 +410,21 @@ export default function ExaminerConsolePage() {
 
                     <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/[0.06] text-xs">
                       <div>
-                        <div className="text-zinc-500 text-[11px]">Students</div>
+                        <div className="text-zinc-500 text-[11px]">
+                          Students
+                        </div>
                         <div className="font-mono font-semibold text-white mt-0.5">
                           {b.studentCount}
+                          <span className="text-zinc-500 font-normal">
+                            {" "}
+                            / {b.maxCapacity}
+                          </span>
                         </div>
                       </div>
                       <div>
-                        <div className="text-zinc-500 text-[11px]">Batch XP</div>
+                        <div className="text-zinc-500 text-[11px]">
+                          Batch XP
+                        </div>
                         <div className="font-mono font-semibold text-emerald-400 mt-0.5">
                           {b.batchXp.toLocaleString()}
                         </div>
@@ -416,7 +472,10 @@ export default function ExaminerConsolePage() {
 
               <div className="flex items-center gap-3 text-xs font-mono text-zinc-400">
                 <span>
-                  Showing: <strong className="text-white">{filteredStudents.length}</strong>
+                  Showing:{" "}
+                  <strong className="text-white">
+                    {filteredStudents.length}
+                  </strong>
                 </span>
                 <span className="text-zinc-700">•</span>
                 <span>
@@ -442,14 +501,20 @@ export default function ExaminerConsolePage() {
                 <tbody className="divide-y divide-white/[0.05]">
                   {loading && (
                     <tr>
-                      <td colSpan={5} className="px-5 py-8 text-center text-xs text-zinc-500">
+                      <td
+                        colSpan={5}
+                        className="px-5 py-8 text-center text-xs text-zinc-500"
+                      >
                         Loading...
                       </td>
                     </tr>
                   )}
                   {!loading && filteredStudents.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="px-5 py-8 text-center text-xs text-zinc-500">
+                      <td
+                        colSpan={5}
+                        className="px-5 py-8 text-center text-xs text-zinc-500"
+                      >
                         No students found
                       </td>
                     </tr>
@@ -464,7 +529,9 @@ export default function ExaminerConsolePage() {
                         <div className="flex items-center gap-3">
                           <Avatar name={s.name} src={s.avatar} />
                           <div className="min-w-0">
-                            <div className="font-medium text-white truncate">{s.name}</div>
+                            <div className="font-medium text-white truncate">
+                              {s.name}
+                            </div>
                             <div className="text-[11px] text-zinc-500 font-mono truncate">
                               {s.email}
                             </div>
@@ -472,7 +539,9 @@ export default function ExaminerConsolePage() {
                         </div>
                       </td>
                       <td className="px-5 py-3.5">
-                        <div className="text-zinc-200 text-xs font-medium">{s.batchName}</div>
+                        <div className="text-zinc-200 text-xs font-medium">
+                          {s.batchName}
+                        </div>
                         <div className="text-[11px] text-zinc-500 font-mono">
                           {s.batchCode}
                         </div>
@@ -560,7 +629,10 @@ export default function ExaminerConsolePage() {
                 <tbody className="divide-y divide-white/[0.05]">
                   {activeLeaderboard.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="px-5 py-8 text-center text-xs text-zinc-500">
+                      <td
+                        colSpan={5}
+                        className="px-5 py-8 text-center text-xs text-zinc-500"
+                      >
                         No rankings yet
                       </td>
                     </tr>
@@ -571,15 +643,17 @@ export default function ExaminerConsolePage() {
                       rank === 1
                         ? "bg-amber-400/20 text-amber-300 border-amber-400/40"
                         : rank === 2
-                        ? "bg-zinc-300/15 text-zinc-200 border-zinc-300/35"
-                        : rank === 3
-                        ? "bg-orange-400/15 text-orange-300 border-orange-400/35"
-                        : "bg-white/[0.04] text-zinc-400 border-white/[0.07]";
+                          ? "bg-zinc-300/15 text-zinc-200 border-zinc-300/35"
+                          : rank === 3
+                            ? "bg-orange-400/15 text-orange-300 border-orange-400/35"
+                            : "bg-white/[0.04] text-zinc-400 border-white/[0.07]";
 
                     return (
                       <tr
                         key={s._id}
-                        onClick={() => router.push(`/examiner/students/${s._id}`)}
+                        onClick={() =>
+                          router.push(`/examiner/students/${s._id}`)
+                        }
                         className="cursor-pointer hover:bg-emerald-500/[0.07] transition"
                       >
                         <td className="px-5 py-3.5">
@@ -659,14 +733,18 @@ export default function ExaminerConsolePage() {
                 required
                 placeholder="Batch Name (e.g. Morning B1)"
                 value={batchForm.name}
-                onChange={(e) => setBatchForm({ ...batchForm, name: e.target.value })}
+                onChange={(e) =>
+                  setBatchForm({ ...batchForm, name: e.target.value })
+                }
                 className="w-full px-3.5 py-2.5 rounded-xl text-sm bg-[#060c0a] border border-white/[0.09] focus:outline-none focus:border-emerald-500"
               />
 
               <div className="grid grid-cols-2 gap-3">
                 <select
                   value={batchForm.level}
-                  onChange={(e) => setBatchForm({ ...batchForm, level: e.target.value })}
+                  onChange={(e) =>
+                    setBatchForm({ ...batchForm, level: e.target.value })
+                  }
                   className="px-3.5 py-2.5 rounded-xl text-sm bg-[#060c0a] border border-white/[0.09] focus:outline-none focus:border-emerald-500"
                 >
                   {["A1", "A2", "B1", "B2", "C1"].map((lvl) => (
@@ -677,10 +755,13 @@ export default function ExaminerConsolePage() {
                 </select>
 
                 <input
-                  placeholder="Code (auto if empty)"
-                  value={batchForm.code}
+                  type="number"
+                  min={1}
+                  required
+                  placeholder="Max Capacity (e.g. 30)"
+                  value={batchForm.maxCapacity}
                   onChange={(e) =>
-                    setBatchForm({ ...batchForm, code: e.target.value.toUpperCase() })
+                    setBatchForm({ ...batchForm, maxCapacity: e.target.value })
                   }
                   className="px-3.5 py-2.5 rounded-xl text-sm font-mono bg-[#060c0a] border border-white/[0.09] focus:outline-none focus:border-emerald-500"
                 />
