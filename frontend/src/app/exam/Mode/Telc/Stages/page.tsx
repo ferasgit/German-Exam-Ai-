@@ -7,7 +7,7 @@ import StageSelect, { type StageLevel } from "../../_shared/StageSelect";
 const LEVELS: StageLevel[] = [
   {
     code: "A1",
-    href: "/",
+    href: "/exam/Mode/Telc/Stages/A1",
     name: "telc Deutsch A1",
     description: "Introduce yourself and handle very simple everyday conversations.",
     meta: ["Beginner"],
