@@ -34,7 +34,7 @@ export default function StudentLoginPage() {
         return;
       }
 
-      router.push("/student");
+      router.push("/students");
       router.refresh();
     } catch {
       setError("Unable to reach server. Please try again.");
