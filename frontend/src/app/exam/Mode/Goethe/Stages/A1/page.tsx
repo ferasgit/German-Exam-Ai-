@@ -6,7 +6,7 @@
  * Official structure (goethe.de):
  *  - about 15 minutes in total, each part about 5 minutes, NO preparation time
  *  - Teil 1 (max 3 points): introduce yourself with keywords, then spell
- *    details about YOURSELF (name, town, street...) and say numbers about
+ *    one word about YOURSELF (name, town, street...) and say one number about
  *    yourself (phone, house number, postcode...)
  *  - Teil 2 (max 6 points): 2 themes. You draw a face-down card, ask your
  *    partner a question about it, the partner answers. Then the partner asks you.
@@ -15,18 +15,19 @@
  *  - 15 raw points, counted as 25 of 100 points in the full exam. 60 to pass.
  *  - Each task is scored full points, half points or 0 by two examiners.
  *
- * STATUS: UI only. The examiner and partner lines are scripted placeholders.
- * The mic button only changes the screen. The next step is to connect this page
- * to the backend websocket (same way as the B2 page) with A1 prompts.
+ * STATUS: live voice. Rachel (examiner) and Josh (partner) are real AI voices. The page uses the shared
+ * hook _shared/useVoiceExam.ts (microphone, backend websocket, AI voice, transcripts, "AI thinking") and the
+ * A1 exam structure lives in backend/levels/a1.ts.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useVoiceExam } from "../../../_shared/useVoiceExam";
+import TeacherReport from "../../../_shared/TeacherReport";
 import "./A1.css";
 
 type A1Stage = "INTRO" | "TEIL1" | "TEIL2" | "TEIL3" | "RESULT";
 type Speaker = "examiner" | "partner" | "user";
-type ChatMessage = { id: number; sender: Speaker | "system"; text: string; time: string };
 type Draw = { user: number | null; partner: number | null };
 
 const PART_SECONDS = 300; // about 5 minutes per part
@@ -92,14 +93,14 @@ const TEIL3_PICTURES: Picture[] = [
 ];
 
 type ExamContent = {
-  spell: Target[]; // 2 things to spell
+  spell: Target[]; // 1 word to spell
   number: Target; // 1 number to say
   themes: Theme[]; // 2 themes for Teil 2
   pictures: Picture[]; // 4 cards for Teil 3
 };
 
 const DEFAULT_CONTENT: ExamContent = {
-  spell: SPELL_TARGETS.slice(0, 2),
+  spell: SPELL_TARGETS.slice(0, 1),
   number: NUMBER_TARGETS[0]!,
   themes: TEIL2_THEMES.slice(0, 2),
   pictures: TEIL3_PICTURES.slice(0, 4),
@@ -121,53 +122,11 @@ function shuffled<T>(items: T[]): T[] {
 // new cards for every exam
 function makeContent(): ExamContent {
   return {
-    spell: shuffled(SPELL_TARGETS).slice(0, 2),
+    spell: shuffled(SPELL_TARGETS).slice(0, 1),
     number: pickOne(NUMBER_TARGETS),
     themes: shuffled(TEIL2_THEMES).slice(0, 2),
     pictures: shuffled(TEIL3_PICTURES).slice(0, 4),
   };
-}
-
-/* ---------- scripted lines (placeholder until the backend is connected) ---------- */
-
-function scriptFor(stage: A1Stage, content: ExamContent): { sender: "examiner" | "partner"; text: string }[] {
-  switch (stage) {
-    case "INTRO":
-      return [
-        {
-          sender: "examiner",
-          text: "Guten Tag und herzlich willkommen zur Sprechprüfung A1. Ich bin Rachel, Ihre Prüferin. Das ist Josh, Ihr Partner. Die Prüfung hat drei Teile und dauert ungefähr fünfzehn Minuten. Es gibt keine Vorbereitungszeit.",
-        },
-        { sender: "partner", text: "Hallo! Schön, dich kennenzulernen." },
-      ];
-    case "TEIL1":
-      return [
-        {
-          sender: "examiner",
-          text: "Teil eins: Bitte stellen Sie sich vor. Benutzen Sie die Stichwörter. Zum Beispiel: „Als Erstes stelle ich mich vor. Mein Name ist …“",
-        },
-        {
-          sender: "examiner",
-          text: `Danach buchstabieren Sie bitte ${content.spell.map((s) => s.ask).join(" und ")}. Und nennen Sie bitte ${content.number.ask}.`,
-        },
-      ];
-    case "TEIL2":
-      return [
-        {
-          sender: "examiner",
-          text: `Teil zwei: Wir sprechen über zwei Themen. Das erste Thema ist „${content.themes[0]!.name}“. Ziehen Sie eine Karte und stellen Sie Ihrem Partner eine Frage dazu. Er antwortet. Danach fragt er Sie.`,
-        },
-      ];
-    case "TEIL3":
-      return [
-        {
-          sender: "examiner",
-          text: "Teil drei: Sie ziehen zwei Karten, eine pro Runde. Formulieren Sie zu jeder Karte eine Bitte. Ihr Partner reagiert darauf. Danach tauschen Sie.",
-        },
-      ];
-    case "RESULT":
-      return [{ sender: "examiner", text: "Die Prüfung ist beendet. Vielen Dank für Ihre Teilnahme!" }];
-  }
 }
 
 function formatClock(totalSeconds: number): string {
@@ -176,9 +135,21 @@ function formatClock(totalSeconds: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-function nowLabel(): string {
-  return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+// what the backend needs to know about this exam (it builds the AI prompts from it)
+function examCtx(c: ExamContent) {
+  return {
+    spell: c.spell.map((t) => t.ask),
+    number: c.number.ask,
+    themes: c.themes.map((t) => t.name),
+    pictures: c.pictures.map((p) => p.name),
+    round: 0,
+    card: null,
+    pic: null,
+  };
 }
+
+// sent together with every stage change: no card drawn yet, first round
+const FRESH_ROUND = { round: 0, card: null, pic: null };
 
 const NO_DRAW: Draw = { user: null, partner: null };
 
@@ -186,9 +157,6 @@ export default function A1ExamPage() {
   const [stage, setStage] = useState<A1Stage>("INTRO");
   const [examStarted, setExamStarted] = useState(false);
   const [timer, setTimer] = useState(PART_SECONDS);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [listening, setListening] = useState(false);
-  const [activeSpeaker, setActiveSpeaker] = useState<Speaker | null>(null);
   const [content, setContent] = useState<ExamContent>(DEFAULT_CONTENT);
   const [showResult, setShowResult] = useState(false);
 
@@ -203,47 +171,53 @@ export default function A1ExamPage() {
 
   const stageRef = useRef<A1Stage>("INTRO");
   const contentRef = useRef<ExamContent>(DEFAULT_CONTENT);
-  const messageIdRef = useRef(0);
-  const speakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const goNextRef = useRef<() => void>(() => {});
+  const enterStageRef = useRef<(s: A1Stage) => void>(() => {});
+  const roundDoneRef = useRef<() => void>(() => {});
+
+  // live voice: microphone, backend websocket, AI voice, transcripts
+  const voice = useVoiceExam({
+    level: "A1",
+    stageRef,
+    nextStage: (s) => STAGES[STAGES.findIndex((x) => x.key === s) + 1]?.key ?? null,
+    autoAdvanceStages: ["INTRO"], // Rachel greets, then Teil 1 starts by itself
+    micOffStages: ["INTRO", "RESULT"],
+    onAdvance: (to) => enterStageRef.current(to as A1Stage),
+    onRoundDone: () => roundDoneRef.current(),
+    onResultReady: () => setShowResult(true),
+  });
+  const messages = voice.messages;
+  const listening = voice.userSpeaking;
+  const activeSpeaker = voice.activeSpeaker;
 
   const stageIndex = STAGES.findIndex((s) => s.key === stage);
   const stageInfo = STAGES[stageIndex]!;
 
-  const addMessage = useCallback((sender: ChatMessage["sender"], text: string) => {
-    messageIdRef.current += 1;
-    const id = messageIdRef.current;
-    setMessages((prev) => [...prev, { id, sender, text, time: nowLabel() }]);
-  }, []);
+  function resetCards() {
+    setThemeIndex(0);
+    setDraw2(NO_DRAW);
+    setRound3(0);
+    setDraw3(NO_DRAW);
+    setUsed3([]);
+  }
 
-  const flashSpeaker = useCallback((who: Speaker) => {
-    setActiveSpeaker(who);
-    if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
-    speakTimerRef.current = setTimeout(() => setActiveSpeaker(null), 3500);
-  }, []);
+  // move to another part: the backend gets the new part and the AI speaks its opening line
+  function enterStage(next: A1Stage) {
+    stageRef.current = next;
+    setStage(next);
+    resetCards();
+    voice.addMessage("system", `--- ${next} ---`);
+    voice.changeStage(next, FRESH_ROUND);
+  }
 
-  const enterStage = useCallback(
-    (next: A1Stage) => {
-      stageRef.current = next;
-      setStage(next);
-      setListening(false);
-      addMessage("system", `--- ${next} ---`);
-      const lines = scriptFor(next, contentRef.current);
-      for (const line of lines) addMessage(line.sender, line.text);
-      const last = lines[lines.length - 1];
-      if (last) flashSpeaker(last.sender);
-      if (next === "RESULT") setShowResult(true);
-    },
-    [addMessage, flashSpeaker]
-  );
-
-  const goNext = useCallback(() => {
+  function goNext() {
     const idx = STAGES.findIndex((s) => s.key === stageRef.current);
     const nxt = STAGES[idx + 1];
     if (nxt) enterStage(nxt.key);
-  }, [enterStage]);
+  }
 
+  enterStageRef.current = enterStage;
   goNextRef.current = goNext;
 
   // countdown for the current part; moves on by itself when time is up
@@ -270,40 +244,32 @@ export default function A1ExamPage() {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  // if the final scores never arrive (network problem), show the result window anyway
   useEffect(() => {
-    return () => {
-      if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
-    };
-  }, []);
-
-  function resetCards() {
-    setThemeIndex(0);
-    setDraw2(NO_DRAW);
-    setRound3(0);
-    setDraw3(NO_DRAW);
-    setUsed3([]);
-  }
+    if (!examStarted || stage !== "RESULT") return;
+    const id = setTimeout(() => setShowResult(true), 30000);
+    return () => clearTimeout(id);
+  }, [examStarted, stage]);
 
   function startExam() {
     const fresh = makeContent();
     contentRef.current = fresh;
     setContent(fresh);
-    setMessages([]);
     setShowResult(false);
     resetCards();
     setExamStarted(true);
-    enterStage("INTRO");
+    stageRef.current = "INTRO";
+    setStage("INTRO");
+    void voice.start("INTRO", examCtx(fresh));
+    voice.addMessage("system", "--- INTRO ---");
   }
 
   function endExam() {
-    if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
+    voice.stop();
     stageRef.current = "INTRO";
     setStage("INTRO");
     setExamStarted(false);
-    setListening(false);
-    setActiveSpeaker(null);
     setShowResult(false);
-    setMessages([]);
     resetCards();
     setTimer(PART_SECONDS);
   }
@@ -311,13 +277,13 @@ export default function A1ExamPage() {
   /* ----- Teil 2: draw a face-down card ----- */
 
   function drawTeil2(index: number) {
-    if (!examStarted || stage !== "TEIL2" || draw2.user !== null) return;
+    if (!examStarted || stage !== "TEIL2" || draw2.user !== null || voice.isAiBusy) return;
     const theme = content.themes[themeIndex]!;
     const partnerIndex = pickOne(theme.cards.map((_, i) => i).filter((i) => i !== index));
     setDraw2({ user: index, partner: partnerIndex });
-    addMessage("system", `--- Ihre Karte: ${theme.cards[index]} ---`);
-    addMessage("partner", `Meine Karte ist „${theme.cards[partnerIndex]}“. Bitte stellen Sie zuerst Ihre Frage.`);
-    flashSpeaker("partner");
+    voice.addMessage("system", `--- Ihre Karte: ${theme.cards[index]} ---`);
+    // Josh says his card and asks the student to start; the student's question and Josh's answers are live
+    voice.sendContext({ card: { user: theme.cards[index], partner: theme.cards[partnerIndex] }, round: themeIndex }, { speak: true });
   }
 
   function nextTheme() {
@@ -326,22 +292,22 @@ export default function A1ExamPage() {
     if (!theme || draw2.user === null) return;
     setThemeIndex(next);
     setDraw2(NO_DRAW);
-    addMessage("system", `--- Thema ${next + 1} ---`);
-    addMessage("examiner", `Das zweite Thema ist „${theme.name}“. Bitte ziehen Sie eine Karte.`);
-    flashSpeaker("examiner");
+    voice.addMessage("system", `--- Thema ${next + 1} ---`);
+    // Rachel announces the second theme
+    voice.sendContext({ round: next, card: null }, { newRound: true, speak: true });
   }
 
   /* ----- Teil 3: draw a face-down picture card ----- */
 
   function drawTeil3(index: number) {
-    if (!examStarted || stage !== "TEIL3" || draw3.user !== null || used3.includes(index)) return;
+    if (!examStarted || stage !== "TEIL3" || draw3.user !== null || used3.includes(index) || voice.isAiBusy) return;
     const free = content.pictures.map((_, i) => i).filter((i) => i !== index && !used3.includes(i));
     const partnerIndex = pickOne(free);
     const mine = content.pictures[index]!;
     setDraw3({ user: index, partner: partnerIndex });
-    addMessage("system", `--- Ihre Karte: ${mine.name} ---`);
-    addMessage("partner", `Ich höre zu. Bitte formulieren Sie Ihre Bitte zu „${mine.name}“.`);
-    flashSpeaker("partner");
+    voice.addMessage("system", `--- Ihre Karte: ${mine.name} ---`);
+    // Josh listens; the student's request, Josh's reaction and Josh's own request are live
+    voice.sendContext({ pic: { user: mine.name, partner: content.pictures[partnerIndex]!.name }, round: round3 }, { speak: true });
   }
 
   function nextRequest() {
@@ -349,18 +315,28 @@ export default function A1ExamPage() {
     setUsed3((prev) => [...prev, draw3.user!, draw3.partner!]);
     setDraw3(NO_DRAW);
     setRound3(1);
-    addMessage("system", "--- Bitte 2 von 2 ---");
-    addMessage("examiner", "Bitte ziehen Sie Ihre zweite Karte.");
-    flashSpeaker("examiner");
+    voice.addMessage("system", "--- Bitte 2 von 2 ---");
+    // Rachel asks for the second card
+    voice.sendContext({ round: 1, pic: null }, { newRound: true, speak: true });
   }
+
+  // the backend says one round is finished (both asked and answered): start the next round by itself
+  roundDoneRef.current = () => {
+    if (stageRef.current === "TEIL2") nextTheme();
+    else if (stageRef.current === "TEIL3") nextRequest();
+  };
 
   const micAllowed = examStarted && (stage === "TEIL1" || stage === "TEIL2" || stage === "TEIL3");
   const isLive = examStarted && stage !== "RESULT";
 
   let statusText = "Press Start Exam";
   if (examStarted) {
-    if (stage === "INTRO") statusText = "Nur Zuhören";
-    else if (stage === "RESULT") statusText = "Prüfung beendet";
+    if (stage === "INTRO") statusText = voice.isAiBusy && !voice.isSpeaking ? "KI denkt nach..." : "Nur Zuhören";
+    else if (stage === "RESULT") statusText = voice.scores || showResult ? "Prüfung beendet" : "Auswertung läuft...";
+    else if (voice.isAiBusy) statusText = voice.isSpeaking ? "Zuhören..." : "KI denkt nach...";
+    else if (voice.muted) statusText = "Mikrofon stumm";
+    else if (stage === "TEIL2" && draw2.user === null) statusText = "Bitte ziehen Sie eine Karte";
+    else if (stage === "TEIL3" && draw3.user === null) statusText = "Bitte ziehen Sie eine Karte";
     else statusText = listening ? "Sie sprechen... 🎤" : "Bereit. Bitte sprechen Sie.";
   }
 
@@ -382,7 +358,7 @@ export default function A1ExamPage() {
   };
 
   const theme = content.themes[themeIndex]!;
-  const canDraw2 = examStarted && stage === "TEIL2" && draw2.user === null;
+  const canDraw2 = examStarted && stage === "TEIL2" && draw2.user === null && !voice.isAiBusy;
   const showNextTheme = examStarted && stage === "TEIL2" && themeIndex === 0 && draw2.user !== null;
   const showNextRequest = examStarted && stage === "TEIL3" && round3 === 0 && draw3.user !== null;
 
@@ -472,11 +448,11 @@ export default function A1ExamPage() {
                   type="button"
                   className={`a1-btn mic ${listening ? "on" : ""}`}
                   disabled={!micAllowed}
-                  onClick={() => setListening((v) => !v)}
+                  onClick={() => voice.setMicMuted(!voice.muted)}
                 >
-                  {listening ? "■ Stop" : "🎙 Sprechen"}
+                  {voice.muted ? "🔇 Stumm" : "🎙 Mikrofon an"}
                 </button>
-                <button type="button" className="a1-btn next" disabled={stage === "RESULT"} onClick={goNext}>
+                <button type="button" className="a1-btn next" disabled={stage === "RESULT" || voice.isAiBusy} onClick={goNext}>
                   {stage === "INTRO" ? "Teil 1 starten →" : "Next part →"}
                 </button>
                 <button type="button" className="a1-btn end full" onClick={endExam}>
@@ -582,7 +558,7 @@ export default function A1ExamPage() {
                 const isUsed = used3.includes(i);
                 const faceUp = isUser || isPartner || isUsed;
                 const cls = isUsed ? "used" : isUser ? "up" : isPartner ? "partner" : "down";
-                const canDraw = examStarted && stage === "TEIL3" && draw3.user === null && !isUsed;
+                const canDraw = examStarted && stage === "TEIL3" && draw3.user === null && !isUsed && !voice.isAiBusy;
                 return (
                   <button
                     key={p.name}
@@ -656,29 +632,51 @@ export default function A1ExamPage() {
             <h2 className="a1-modal-title">A1 Practice Exam Result</h2>
             <p className="a1-modal-sub">Sprechen &bull; AI Evaluation Estimate</p>
 
-            <div className="a1-score-list">
-              <div className="a1-score-row">
-                <span>Teil 1 · Sich vorstellen</span>
-                <strong>— / 3</strong>
-              </div>
-              <div className="a1-score-row">
-                <span>Teil 2 · Fragen &amp; Antworten</span>
-                <strong>— / 6</strong>
-              </div>
-              <div className="a1-score-row">
-                <span>Teil 3 · Bitten &amp; Reagieren</span>
-                <strong>— / 6</strong>
-              </div>
-              <div className="a1-score-row">
-                <span>Gesamt</span>
-                <strong>— / 15</strong>
-              </div>
-            </div>
-
+            {voice.scores ? (
+              <>
+                <div className="a1-score-list">
+                  {voice.scores.official ? (
+                    <>
+                      {voice.scores.official.parts.map((p) => (
+                        <div key={p.key} className="a1-score-row">
+                          <span>{p.label}</span>
+                          <strong>
+                            {p.points} / {p.max}
+                          </strong>
+                        </div>
+                      ))}
+                      <div className="a1-score-row">
+                        <span>Sprechen gesamt</span>
+                        <strong>
+                          {voice.scores.official.total} / {voice.scores.official.max}
+                        </strong>
+                      </div>
+                      {voice.scores.official.scaled && (
+                        <div className="a1-score-row">
+                          <span>{voice.scores.official.scaled.label}</span>
+                          <strong>
+                            ≈ {voice.scores.official.scaled.value} / {voice.scores.official.scaled.max} von 100
+                          </strong>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="a1-score-row">
+                      <span>Gesamt</span>
+                      <strong>{voice.scores.overall} / 40</strong>
+                    </div>
+                  )}
+                </div>
+                {voice.scores.report ? <TeacherReport scores={voice.scores} /> : <p className="a1-modal-note">{voice.scores.feedback}</p>}
+              </>
+            ) : (
+              <p className="a1-modal-note">The AI examiner could not create a score this time. Please try the exam again.</p>
+            )}
             <p className="a1-modal-note">
-              Scores will appear here once the AI examiner is connected. In the real exam, two examiners score each task
-              (full points, half points or 0) and the scores are averaged. The 15 speaking points count as 25 of 100 total
-              points, and 60 points are needed to pass.
+              This is an AI estimate for practice. In the real exam, two examiners score each task (full points, half
+              points or 0) and the scores are averaged. Teil 1 is worth 3 points, Teil 2 and Teil 3 are worth 6 points
+              each. The 15 speaking points count as 25 of 100 total points, and 60 points are needed to pass the
+              whole exam.
             </p>
 
             <div className="a1-modal-actions">

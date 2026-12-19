@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import TeacherReport from "../../../_shared/TeacherReport";
+import type { VoiceScores } from "../../../_shared/useVoiceExam";
 
 type ExamStage =
   | "PREPARATION"
@@ -65,7 +67,7 @@ export default function ExamPage() {
   const [messages, setMessages] = useState<
     { id: string; sender: "examiner" | "partner" | "user" | "system"; text: string; time: string }[]
   >([]);
-  
+
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [examStarted, setExamStarted] = useState(false);
@@ -73,10 +75,11 @@ export default function ExamPage() {
   const [audioLevel, setAudioLevel] = useState(0);
   const [activeSpeaker, setActiveSpeaker] = useState<"examiner" | "partner" | "user" | null>(null);
   const [showResultModal, setShowResultModal] = useState(false);
-  
+
   // FIX 2: Busy State to prevent Race Conditions
-  const [isAiBusy, setIsAiBusy] = useState(false); 
+  const [isAiBusy, setIsAiBusy] = useState(false);
   const [examEvaluation, setExamEvaluation] = useState<any>(null); // Stores real backend result
+  const [fullScores, setFullScores] = useState<VoiceScores | null>(null); // full result with the teacher's report
 
   const wsRef = useRef<WebSocket | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -99,7 +102,7 @@ export default function ExamPage() {
   const autoNextAfterAudioRef = useRef(false); // backend asked to move on once the AI finished speaking
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
-  
+
   const handleStageChangeRef = useRef<((s: ExamStage) => void) | null>(null);
 
   // tells the backend when the student starts or stops talking, so the AI never cuts in
@@ -137,7 +140,7 @@ export default function ExamPage() {
     let left = STAGE_SECONDS[stage];
     setTimer(left);
     if (left <= 0) return;
-    
+
     const interval = setInterval(() => {
       left -= 1;
       setTimer(left);
@@ -224,7 +227,7 @@ export default function ExamPage() {
             resultPendingRef.current = false;
             setShowResultModal(true);
           }
-          
+
           if (autoNextAfterAudioRef.current) {
             // the backend decided this part is over: move on after the AI finished speaking
             autoNextAfterAudioRef.current = false;
@@ -424,6 +427,7 @@ export default function ExamPage() {
 
           // Real scores from the backend (sent at the RESULT stage)
           if (msg.type === "result_scores") {
+            setFullScores(msg.data as VoiceScores);
             const d = msg.data as { vocabulary: number; grammar: number; fluency: number; interaction: number; overall: number };
             setExamEvaluation({
               score: d.overall,
@@ -436,7 +440,7 @@ export default function ExamPage() {
           if (msg.type === "exam_result") {
             setExamEvaluation(msg.data);
             setShowResultModal(true);
-            
+
             // Format the transcript for Admin dashboard demo sync
             const formattedTranscript = messages.map((m) => ({
               speaker: m.sender === "user" ? "STUDENT" : m.sender === "examiner" ? "EXAMINER (Rachel)" : "PARTNER (Josh)",
@@ -445,7 +449,7 @@ export default function ExamPage() {
 
             // Pass the REAL data to local storage so the admin panel matches perfectly
             const examResult = {
-              lastScore: msg.data.score || 0, 
+              lastScore: msg.data.score || 0,
               cefrBreakdown: msg.data.breakdown || { pronunciation: 0, grammar: 0, vocabulary: 0, taskCompletion: 0 },
               weakness: msg.data.weakness || "Pending review",
               recentTranscript: formattedTranscript,
@@ -561,9 +565,9 @@ export default function ExamPage() {
         const now = performance.now();
         const dt = now - lastFrameRef.current;
         lastFrameRef.current = now;
-        
+
         const isMicDisabled = AUTO_ADVANCE_STAGES.includes(stageRef.current) || isAiBusy;
-        
+
         // FIX 5: Audio Buffer Memory Leak
         // Continuously empty recording chunks if the user is not supposed to be speaking
         if (isMicDisabled) {
@@ -627,7 +631,7 @@ export default function ExamPage() {
     setIsAiBusy(false);
     autoNextAfterAudioRef.current = false;
     if (newStage !== "RESULT") resultPendingRef.current = false;
-    
+
     if (AUTO_ADVANCE_STAGES.includes(newStage)) {
       setStatus("Nur Zuhören (AI speaking)");
     } else {
@@ -637,7 +641,7 @@ export default function ExamPage() {
     if (newStage === "RESULT") {
       // Backend will now calculate and send the real result via WebSocket msg.type="exam_result"
       setStatus("Analyzing final score...");
-      setIsAiBusy(true); 
+      setIsAiBusy(true);
     }
 
     if (currentAudioRef.current) {
@@ -669,6 +673,7 @@ export default function ExamPage() {
 
   async function startExam() {
     currentTopicsRef.current = null; // a new exam gets new topics
+    setFullScores(null);
     setExamStarted(true);
     setStatus("Starting...");
     await startMic();
@@ -682,6 +687,7 @@ export default function ExamPage() {
   }
 
   function endAll() {
+    setFullScores(null);
     if (currentAudioRef.current) {
       currentAudioRef.current.pause();
       currentAudioRef.current = null;
@@ -690,7 +696,7 @@ export default function ExamPage() {
     setConnected(false);
     setExamStarted(false);
     setActiveSpeaker(null);
-    
+
     // In an emergency cancel, just show a generic closed modal
     setExamEvaluation({
       score: 0,
@@ -712,6 +718,10 @@ export default function ExamPage() {
   const seconds = timer % 60;
   const timerDisplay = `${minutes}:${seconds.toString().padStart(2, "0")}`;
   const isMicDisabledUi = AUTO_ADVANCE_STAGES.includes(stage) || isAiBusy;
+  const resultPassed = fullScores ? fullScores.passed : (examEvaluation?.score ?? 0) >= 24;
+  const resultTotalText = fullScores?.official
+    ? `${fullScores.official.total} / ${fullScores.official.max}`
+    : `${examEvaluation?.score || 0} / 40`;
 
   return (
     <div className="min-h-screen bg-[#0a0d14] text-neutral-100 flex flex-col font-sans selection:bg-amber-500 selection:text-black">
@@ -1056,31 +1066,56 @@ export default function ExamPage() {
         </section>
       </main>
 
-      {/* COMPLIANT RESULT MODAL */}
+      {/* RESULT MODAL */}
       {showResultModal && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-          <div className="bg-[#0e131f] border border-neutral-700 max-w-md w-full rounded-2xl p-6 shadow-2xl">
-            <h2 className="text-lg font-bold text-white mb-1">B1 Practice Exam Result</h2>
-            <p className="text-xs text-neutral-400 mb-4">AI Evaluation Estimate</p>
-            <div className="space-y-2.5 mb-5">
-              {[
-                { k: "Wortschatz (Vocabulary)", v: `${examEvaluation?.breakdown?.vocabulary || 0} / 10` },
-                { k: "Formale Richtigkeit (Grammar)", v: `${examEvaluation?.breakdown?.grammar || 0} / 10` },
-                { k: "Flüssigkeit (Fluency)", v: `${examEvaluation?.breakdown?.fluency || 0} / 10` },
-                { k: "Interaktion (Interaction)", v: `${examEvaluation?.breakdown?.interaction || 0} / 10` },
-              ].map((item, i) => (
-                <div
-                  key={i}
-                  className="flex justify-between p-2.5 bg-neutral-900/60 rounded-lg text-xs border border-neutral-800"
-                >
-                  <span className="text-neutral-300">{item.k}</span>
-                  <span className="font-mono font-bold text-amber-400">{item.v}</span>
+          <div className="bg-[#0e131f] border border-neutral-700 max-w-2xl w-full max-h-[92vh] overflow-y-auto rounded-2xl p-6 shadow-2xl">
+            <h2 className="text-lg font-bold text-white mb-1">B2 Practice Exam Result</h2>
+            <p className="text-xs text-neutral-400 mb-4">Sprechen &bull; AI Evaluation Estimate</p>
+
+            {fullScores?.official ? (
+              <>
+                <div className="space-y-2.5 mb-4">
+                  {fullScores.official.parts.map((p) => (
+                    <div
+                      key={p.key}
+                      className="flex justify-between p-2.5 bg-neutral-900/60 rounded-lg text-xs border border-neutral-800"
+                    >
+                      <span className="text-neutral-300">{p.label}</span>
+                      <span className="font-mono font-bold text-amber-400">
+                        {p.points} / {p.max}
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-            <div className="flex items-center justify-between border-t border-neutral-800 pt-3">
-              <span className={`text-sm font-bold ${examEvaluation?.score >= 24 ? "text-emerald-400" : "text-rose-400"}`}>
-                {examEvaluation?.score >= 24 ? "BESTANDEN" : "NICHT BESTANDEN"} ({examEvaluation?.score || 0} / 40)
+                {fullScores.report ? (
+                  <TeacherReport scores={fullScores} />
+                ) : (
+                  <p className="text-xs text-neutral-300 mb-4">{fullScores.feedback}</p>
+                )}
+              </>
+            ) : (
+              <div className="space-y-2.5 mb-5">
+                {[
+                  { k: "Wortschatz (Vocabulary)", v: `${examEvaluation?.breakdown?.vocabulary || 0} / 10` },
+                  { k: "Formale Richtigkeit (Grammar)", v: `${examEvaluation?.breakdown?.grammar || 0} / 10` },
+                  { k: "Flüssigkeit (Fluency)", v: `${examEvaluation?.breakdown?.fluency || 0} / 10` },
+                  { k: "Interaktion (Interaction)", v: `${examEvaluation?.breakdown?.interaction || 0} / 10` },
+                ].map((item, i) => (
+                  <div
+                    key={i}
+                    className="flex justify-between p-2.5 bg-neutral-900/60 rounded-lg text-xs border border-neutral-800"
+                  >
+                    <span className="text-neutral-300">{item.k}</span>
+                    <span className="font-mono font-bold text-amber-400">{item.v}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between border-t border-neutral-800 pt-3 mt-4">
+              <span className={`text-sm font-bold ${resultPassed ? "text-emerald-400" : "text-rose-400"}`}>
+                {resultPassed ? "BESTANDEN" : "NICHT BESTANDEN"} ({resultTotalText})
               </span>
               <button
                 onClick={() => setShowResultModal(false)}

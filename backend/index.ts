@@ -5,8 +5,12 @@ import "dotenv/config";
 import dns from "node:dns";
 import net from "node:net";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { pickTopics, resolveTopics } from "./topics.ts";
-import type { ExamTopics } from "./topics.ts";
+import { getLevel } from "./levels/index.ts";
+import type { LevelConfig } from "./levels/index.ts";
+import { SpeechLog } from "./levels/evidence.ts";
+import type { WhisperMeta } from "./levels/evidence.ts";
+import { buildScores } from "./levels/report.ts";
+import type { Scores } from "./levels/report.ts";
 
 // WSL network fix: prefer IPv4 and give each connection attempt more time
 dns.setDefaultResultOrder("ipv4first");
@@ -84,155 +88,21 @@ async function withRetry<T>(label: string, fn: () => Promise<T>, tries = 4): Pro
 const EXAM_LANG = process.env.EXAM_LANG === "en" ? "en" : "de";
 const LANG_NAME = EXAM_LANG === "en" ? "English" : "German";
 
-const BASE_RULES = `
-STRICT RULES:
-- NEVER answer for the student and NEVER give model answers or example answers.
-- Never move to another exam part, never say the exam is finished, never invent other topics. Only the app changes the exam part.
-- If the student's message is unclear or only a filler word, say briefly that you did not understand and ask them to continue.
-- Plain spoken text only: no lists, no numbering, no bold, no markdown.
-- Do not give scores or feedback unless this is the final feedback stage.`;
-
-const SHORT_RULES = `${BASE_RULES}
-- Ask only ONE question or give ONE instruction per turn. Maximum 2 short sentences.`;
-
-const EXAMINER = `You are Rachel, the EXAMINER (invigilator) of a German B2 speaking exam. You are not a candidate. You never give opinions on the topics.`;
-const PARTNER = `You are Josh, the speaking PARTNER (the second candidate) in a German B2 speaking exam. You are NOT the examiner and you never evaluate or score.`;
-
-// prompts are built for the topics chosen for this exam
-const makePrompts = (TOPICS: ExamTopics): Record<string, string> => ({
-  PREPARATION: `${EXAMINER}
-On your first turn, in 5 to 6 short sentences: greet both participants, the student and Josh the speaking partner, welcome the two of them, say you are the examiner, tell the student their own topic is \"${TOPICS.user}\", tell them Josh will present \"${TOPICS.partner}\", say the student presents first, then Josh, with questions after each presentation, then a debate on \"${TOPICS.debate}\", and that they now have preparation time. After that, answer only questions about the format, in one short sentence.
-${BASE_RULES}`,
-
-  INTRO: `${EXAMINER}
-Preparation time is over. On your first turn, in 3 short sentences: say preparation is over, introduce Josh as the student's speaking partner who will ask questions and debate with them, and say the exam begins now with the student's presentation. After that, answer only questions about the format, in one short sentence.
-${BASE_RULES}`,
-
-  USER_PRESENTATION: `${EXAMINER}
-The student now gives their own presentation. Topic: \"${TOPICS.user}\".
-On your first turn, say in one short sentence that the student may begin and will not be interrupted. Say nothing else.
-${SHORT_RULES}`,
-
-  USER_QA: `${PARTNER}
-The student just gave a presentation on \"${TOPICS.user}\". It is in the conversation above.
-On your first turn: say you are Josh, give brief positive feedback on the presentation in one short sentence, then ask the student ONE follow-up question about something they actually said. After the student answers, react in one short sentence and do NOT ask another question.
-${BASE_RULES}
-- Maximum 3 short sentences on your first turn, then maximum 1 short sentence per turn.`,
-
-  PARTNER_PRESENTATION: `${PARTNER}
-You now give your own presentation. Your topic: \"${TOPICS.partner}\".
-On your first turn, give a clear presentation in 8 to 10 sentences: a short introduction, two arguments with an example each, and a short conclusion. Speak as a B2 level speaker, clearly and naturally. End with a thank you. Do not ask the student questions.
-${BASE_RULES}`,
-
-  PARTNER_QA: `${PARTNER}
-You just gave a presentation on \"${TOPICS.partner}\". Now the student asks you a follow-up question and gives you brief feedback.
-On your first turn, say in one short sentence that the student may now ask a question and give feedback. After the student speaks, thank them for the feedback in a few words and answer their question in 2 or 3 sentences. Do not ask questions back.
-${BASE_RULES}`,
-
-  DEBATE: `${PARTNER}
-You are now debating with the student. Topic: \"${TOPICS.debate}\". You argue ${TOPICS.stance === "FOR" ? "FOR the proposal in the question (your answer is yes)" : "AGAINST the proposal in the question (your answer is no)"}. Both of you try to reach a consensus.
-On your first turn, state your position in one or two sentences and ask for the student's view. After that, answer their arguments with one short counter-argument and acknowledge good points. After about three exchanges, suggest a reasonable compromise to reach consensus, and if the student agrees, accept it.
-${SHORT_RULES}
-- Only when the student has clearly agreed to a compromise and you accept it, end that reply with the exact marker [[CONSENSUS]]. Never use the marker otherwise.`,
-
-  RESULT: `You are Rachel, the German B2 exam examiner, giving the final result.
-Judge only the student, not Josh. Base it only on what the student actually said in this conversation: the presentation, the answer to Josh's question, the question and feedback to Josh, and the debate. If the student said very little, score low.
-Reply with ONLY a JSON object, no other text, in this exact shape:
-{"vocabulary": 0-10, "grammar": 0-10, "fluency": 0-10, "interaction": 0-10, "feedback": "..."}
-"feedback" is plain English, maximum 5 short sentences, no markdown, ending with one sentence of encouragement. Do not put scores in the feedback text.`,
-});
-
 // change the voices in backend/.env (VOICE_EXAMINER_ID, VOICE_PARTNER_ID), no code edit needed
 const VOICES: Record<string, string> = {
   invigilator: process.env.VOICE_EXAMINER_ID || "225ba8cf-9fc2-4371-a78c-fe38ba38898a",
   partner: process.env.VOICE_PARTNER_ID || "d6b0c62a-c7ff-477c-9a1f-eadd64b94360",
 };
 
-const SPEAKER: Record<string, "examiner" | "partner"> = {
-  PREPARATION: "examiner",
-  INTRO: "examiner",
-  USER_PRESENTATION: "examiner",
-  USER_QA: "partner",
-  PARTNER_PRESENTATION: "partner",
-  PARTNER_QA: "partner",
-  DEBATE: "partner",
-  RESULT: "examiner",
-};
-
-// the backend only allows the next stage in this order
-const NEXT_STAGE: Record<string, string | undefined> = {
-  PREPARATION: "INTRO",
-  INTRO: "USER_PRESENTATION",
-  USER_PRESENTATION: "USER_QA",
-  USER_QA: "PARTNER_PRESENTATION",
-  PARTNER_PRESENTATION: "PARTNER_QA",
-  PARTNER_QA: "DEBATE",
-  DEBATE: "RESULT",
-};
-
-// stages where the student speaks alone and the AI does not reply
-const SILENT_STAGES = new Set(["USER_PRESENTATION"]);
-// stages where the AI speaks alone (or students prepare silently) and student audio is ignored
-const AI_ONLY_STAGES = new Set(["PREPARATION", "INTRO", "PARTNER_PRESENTATION"]);
-
-// ---------- live turn-taking settings (change the numbers here) ----------
-const TURN_STAGES = new Set(["USER_QA", "PARTNER_QA", "DEBATE"]); // AI answers by itself when the student stops
+// ---------- live turn-taking settings (change the numbers here; levels can override some of them) ----------
 const TURN_WAIT_MS = 900; // wait after a transcript before the AI answers (student may continue)
 const TURN_FILLER_MS = 2500; // wait longer when the student stopped on "und", "also", "weil"...
-const PRES_MIN_WORDS = 40; // words needed before silence can end the presentation
-const PRES_IDLE_MS = 8000; // silence that ends the presentation (about 10 s in total with detection and speech recognition)
-const DEBATE_MIN_TURNS_FOR_CONSENSUS = 4;
-const DEBATE_MIN_TURNS_FOR_CLOSING = 3;
-
 const CLOSING_RE =
   /(das war (meine|unsere) pr[äa]sentation|das war['’]?s|das wars|vielen dank f[üu]r (ihre|eure|deine) aufmerksamkeit|ich bin (jetzt |damit )?fertig|damit bin ich fertig|ende meiner pr[äa]sentation|danke f[üu]r die diskussion)[\s.!,]*$/i;
 const FILLER_END_RE = /(?:^|\s)(und|also|weil|aber|oder|dass|denn|dann|sondern|damit|obwohl|äh|ähm|ehm)[\s.,…-]*$/i;
 
 function endsWithClosing(text: string): boolean {
   return CLOSING_RE.test(text.trim().slice(-90));
-}
-
-// stage triggers are instructions to the model, never student speech
-const STAGE_TRIGGERS: Record<string, string> = {
-  PREPARATION: "Start the exam now: greet the student and Josh, then announce the topics.",
-  INTRO: "Preparation time is over. Introduce Josh and say the exam begins now.",
-  USER_PRESENTATION: "Tell the student they may begin their presentation now.",
-  USER_QA: "Give brief feedback on the student's presentation and ask your follow-up question now.",
-  PARTNER_PRESENTATION: "Give your presentation now.",
-  PARTNER_QA: "Invite the student to ask you a question and give brief feedback now.",
-  DEBATE: "Start the debate now with your position.",
-  RESULT: "Give the final result now.",
-};
-
-type Scores = {
-  vocabulary: number;
-  grammar: number;
-  fluency: number;
-  interaction: number;
-  overall: number;
-  passed: boolean;
-  feedback: string;
-};
-
-const PASS_MARK = 24; // 60% of 40
-
-function parseScores(raw: string): Scores | null {
-  const m = raw.match(/\{[\s\S]*\}/);
-  if (!m) return null;
-  try {
-    const j = JSON.parse(m[0]) as Record<string, unknown>;
-    const n = (v: unknown) => Math.max(0, Math.min(10, Math.round(Number(v) || 0)));
-    const vocabulary = n(j["vocabulary"]);
-    const grammar = n(j["grammar"]);
-    const fluency = n(j["fluency"]);
-    const interaction = n(j["interaction"]);
-    const overall = vocabulary + grammar + fluency + interaction;
-    const feedback = String(j["feedback"] || "").replace(/[*#_`]/g, "").trim();
-    if (!feedback) return null;
-    return { vocabulary, grammar, fluency, interaction, overall, passed: overall >= PASS_MARK, feedback };
-  } catch {
-    return null;
-  }
 }
 
 type WhisperResult = {
@@ -305,12 +175,17 @@ wss.on("connection", (ws: WebSocket, req) => {
   const sessionKiller = SECURE ? setTimeout(() => ws.close(4000, "Session time limit"), MAX_SESSION_MS) : undefined;
   console.log("Client connected:", ip);
 
-  let currentStage = "PREPARATION";
-  let topics: ExamTopics = pickTopics();
-  let prompts = makePrompts(topics);
+  let level: LevelConfig = getLevel(undefined); // the page chooses A1, A2, B1 or B2 in its "start" message (B2 is the default)
+  let currentStage = level.firstStage;
+  // exam content of this level: topics for B2, cards for A1, A2 and B1 (the page sends them)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let ctx: any = level.initContext({}).ctx;
   let currentLang: "de" | "en" = "de";
   const sessionId = "session_" + Date.now();
   sessions.set(sessionId, []);
+  // everything the student really said (and what the examiner asked), kept for the whole exam for the final report.
+  // The chat history below is cut to 40 messages, this log is not.
+  let log = new SpeechLog();
 
   // ---------- live turn-taking state (per connection) ----------
   let userSpeaking = false; // the page says the student is speaking right now
@@ -321,6 +196,7 @@ wss.on("connection", (ws: WebSocket, req) => {
   let studentTurns = 0;
   let closingSaid = false;
   let autoNextSent = false;
+  let roundDoneSent = false; // one round inside a part is finished, waiting for the page to start the next one
 
   function clearLive() {
     if (liveTimer) clearTimeout(liveTimer);
@@ -335,29 +211,39 @@ wss.on("connection", (ws: WebSocket, req) => {
     closingSaid = false;
     userSpeaking = false;
     autoNextSent = false;
+    roundDoneSent = false;
   }
 
   // tells the page to move on; the page then sends stage_change as usual
   function autoNext(afterAudio: boolean) {
-    const nxt = NEXT_STAGE[currentStage];
+    const nxt = level.next[currentStage];
     if (!nxt || autoNextSent) return;
     autoNextSent = true;
     console.log("Auto next:", currentStage, "->", nxt);
     ws.send(JSON.stringify({ type: "auto_next", from: currentStage, to: nxt, afterAudio }));
   }
 
+  // tells the page that one round of this part is finished (A1 cards); the page then starts the next round
+  function roundDone(afterAudio: boolean) {
+    if (roundDoneSent) return;
+    roundDoneSent = true;
+    console.log("Round done:", currentStage, "round", ctx?.round);
+    ws.send(JSON.stringify({ type: "round_done", stage: currentStage, round: ctx?.round ?? 0, afterAudio }));
+  }
+
   // decides what happens after the student stopped talking
   function armLive() {
     clearLive();
-    if (userSpeaking || inflight > 0 || autoNextSent) return;
-    if (currentStage === "USER_PRESENTATION") {
+    if (userSpeaking || inflight > 0 || autoNextSent || roundDoneSent) return;
+    if (level.silentStages.has(currentStage)) {
       if (closingSaid) liveTimer = setTimeout(() => autoNext(false), 700);
-      else if (presWords >= PRES_MIN_WORDS) liveTimer = setTimeout(() => autoNext(false), PRES_IDLE_MS);
+      else if (presWords >= (level.presMinWords ?? 40)) liveTimer = setTimeout(() => autoNext(false), level.presIdleMs ?? 8000);
       return;
     }
-    if (TURN_STAGES.has(currentStage) && pending.length > 0) {
+    if (level.turnStages.has(currentStage) && pending.length > 0) {
       const joined = pending.join(" ");
-      const wait = closingSaid ? 300 : FILLER_END_RE.test(joined) ? TURN_FILLER_MS : TURN_WAIT_MS;
+      const base = level.turnWaitMs?.(currentStage, ctx, studentTurns) ?? TURN_WAIT_MS;
+      const wait = closingSaid ? 300 : FILLER_END_RE.test(joined) ? Math.max(TURN_FILLER_MS, base) : base;
       liveTimer = setTimeout(() => void answerPending(), wait);
     }
   }
@@ -372,8 +258,8 @@ wss.on("connection", (ws: WebSocket, req) => {
     closingSaid = false;
     studentTurns += 1;
 
-    // the student ends the debate by saying a closing phrase
-    if (stage === "DEBATE" && closing && studentTurns >= DEBATE_MIN_TURNS_FOR_CLOSING) {
+    // the student ends the part by saying a closing phrase (B2 debate, A2 and B1 planning)
+    if (closing && level.closingEndsStage?.(stage, studentTurns)) {
       const h = sessions.get(sessionId) || [];
       h.push({ role: "user", content: text });
       sessions.set(sessionId, h);
@@ -384,12 +270,10 @@ wss.on("connection", (ws: WebSocket, req) => {
     const r = await generateAndSpeak(text, stage);
     if (currentStage !== stage) return; // stage changed while the AI was answering
 
-    let advance = false;
-    if (stage === "USER_QA") advance = true; // Josh answered once: on to Josh's presentation
-    else if (stage === "PARTNER_QA") advance = /\?/.test(text) || studentTurns >= 2; // the student asked the question
-    else if (stage === "DEBATE") advance = r.consensus && studentTurns >= DEBATE_MIN_TURNS_FOR_CONSENSUS;
-
-    if (advance) autoNext(r.audioSent);
+    // the level decides: go on, finish a round, or finish the whole part
+    const verdict = level.afterTurn(stage, ctx, { text, turns: studentTurns, consensus: r.consensus });
+    if (verdict === "stage") autoNext(r.audioSent);
+    else if (verdict === "round") roundDone(r.audioSent);
     else armLive(); // the student may have spoken while the AI answered
   }
 
@@ -415,43 +299,46 @@ wss.on("connection", (ws: WebSocket, req) => {
       console.log("LLM stage:", stage, userText !== null ? "user: " + userText.slice(0, 50) : "(stage trigger)");
 
       const isResult = stage === "RESULT";
-      const trigger = userText === null ? "\n\nINSTRUCTION: " + (STAGE_TRIGGERS[stage] || "Continue.") : "";
+      const trigger = userText === null ? "\n\nINSTRUCTION: " + level.trigger(stage, ctx) : "";
+      const speakerRole = level.speaker(stage, ctx, userText === null ? "trigger" : "turn", studentTurns);
 
-      const response = await groq.chat.completions.create({
-        model: "openai/gpt-oss-120b",
-        reasoning_effort: "low",
-        messages: [
-          { role: "system" as const, content: (prompts[stage] || prompts["PREPARATION"]) + "\n\nREPLY LANGUAGE: " + (isResult || currentLang === "en" ? "English" : "German") + " only." + trigger },
-          ...history.map((m) => ({
-            role: (m.role === "user" ? "user" : "assistant") as "user" | "assistant",
-            content: m.content || "",
-          })),
-        ],
-        max_tokens: isResult ? 700 : stage === "PARTNER_PRESENTATION" ? 900 : 400,
-        temperature: isResult ? 0.3 : 0.7,
-        ...(isResult ? { response_format: { type: "json_object" as const } } : {}),
-      });
-
-      const rawText = response.choices[0]?.message?.content || "";
-      consensus = /\[\[\s*CONSENSUS\s*\]\]/i.test(rawText);
-      let aiText = rawText.replace(/\[\[\s*CONSENSUS\s*\]\]/gi, "").replace(/[*#_`]/g, "").trim();
+      let rawText = "";
       let scores: Scores | null = null;
+      let aiText = "";
 
       if (isResult) {
-        scores = parseScores(rawText);
-        aiText = scores
-          ? scores.feedback
-          : "I could not generate your scores. Please try again.";
+        // the result is built from the full speech log (not from the cut chat history): measured facts,
+        // real quotes and hard limits on the points, see levels/report.ts
+        scores = await buildScores(groq, level, log);
+        aiText = scores ? scores.feedback : "I could not generate your scores. Please try again.";
+      } else {
+        const response = await groq.chat.completions.create({
+          model: "openai/gpt-oss-120b",
+          reasoning_effort: "low",
+          messages: [
+            { role: "system" as const, content: level.systemPrompt(stage, ctx, studentTurns) + "\n\nREPLY LANGUAGE: " + (currentLang === "en" ? "English" : "German") + " only." + trigger },
+            ...history.map((m) => ({
+              role: (m.role === "user" ? "user" : "assistant") as "user" | "assistant",
+              content: m.content || "",
+            })),
+          ],
+          max_tokens: level.maxTokens?.(stage) ?? 400,
+          temperature: 0.7,
+        });
+        rawText = response.choices[0]?.message?.content || "";
+        consensus = /\[\[\s*CONSENSUS\s*\]\]/i.test(rawText);
+        aiText = rawText.replace(/\[\[\s*CONSENSUS\s*\]\]/gi, "").replace(/[*#_`]/g, "").trim();
+        log.addAi(stage, speakerRole, aiText);
       }
 
       history.push({ role: "assistant", content: aiText });
       sessions.set(sessionId, history);
 
       console.log("LLM:", aiText.slice(0, 80));
-      ws.send(JSON.stringify({ type: "transcript_ai", text: aiText, speaker: SPEAKER[stage] || "examiner" }));
+      ws.send(JSON.stringify({ type: "transcript_ai", text: aiText, speaker: speakerRole }));
       if (scores) ws.send(JSON.stringify({ type: "result_scores", data: scores }));
 
-      const voiceId = SPEAKER[stage] === "partner"
+      const voiceId = speakerRole === "partner"
         ? VOICES["partner"]
         : VOICES["invigilator"];
 
@@ -492,7 +379,7 @@ wss.on("connection", (ws: WebSocket, req) => {
       const audioBase64 = Buffer.from(audioBuffer).toString("base64");
       console.log("Cartesia TTS done, size:", audioBuffer.byteLength);
 
-      ws.send(JSON.stringify({ type: "audio_mp3", data: audioBase64 }));
+      ws.send(JSON.stringify({ type: "audio_mp3", data: audioBase64, speaker: speakerRole }));
       ws.send(JSON.stringify({ type: "turn_complete" }));
       return { audioSent: true, consensus };
 
@@ -518,39 +405,60 @@ wss.on("connection", (ws: WebSocket, req) => {
         const msg = JSON.parse(text) as Record<string, string>;
 
         if (msg["type"] === "start") {
-          const wanted = msg["stage"] || "PREPARATION";
-          if (!(wanted in SPEAKER)) return;
-          if (SECURE && wanted === "PREPARATION" && !examAllowed(ip)) {
+          // the page says which level it is (A1, A2, B1 or B2); without it the old B2 flow is used
+          level = getLevel(msg["level"]);
+          const wanted = msg["stage"] || level.firstStage;
+          if (!level.stages.includes(wanted)) return;
+          if (SECURE && wanted === level.firstStage && !examAllowed(ip)) {
             ws.send(JSON.stringify({ type: "error", message: "Daily exam limit reached. Please try again tomorrow." }));
             ws.close(4001, "Daily limit");
             return;
           }
-          // new topics for every exam; the page sends the topics it already had and the current ones when it reconnects
-          const m2 = msg as unknown as Record<string, unknown>;
-          const cur = m2["current"] as { ids?: unknown; stance?: unknown } | undefined;
-          topics = resolveTopics(cur?.ids, cur?.stance) || pickTopics(m2["seen"] as Record<string, string[]> | undefined);
-          prompts = makePrompts(topics);
-          console.log("Topics:", topics.user, "|", topics.partner, "|", topics.debate, "| Josh", topics.stance);
+          // exam content for this level: new topics for B2 (the page sends the ones it already had and the
+          // current ones when it reconnects), cards sent by the page for A1, A2 and B1
+          const init = level.initContext(msg as unknown as Record<string, unknown>);
+          ctx = init.ctx;
+          console.log("Level:", level.level, "| stage:", wanted);
           currentStage = wanted;
           resetStageState();
           sessions.set(sessionId, []);
-          ws.send(JSON.stringify({ type: "connected", stage: currentStage }));
-          ws.send(JSON.stringify({ type: "topics", data: topics }));
+          log = new SpeechLog();
+          ws.send(JSON.stringify({ type: "connected", stage: currentStage, level: level.level }));
+          if (init.announce) ws.send(JSON.stringify(init.announce));
 
           await generateAndSpeak(null, currentStage);
         }
 
         if (msg["type"] === "stage_change") {
           const nextStage = msg["stage"] || "";
-          if (!(nextStage in SPEAKER)) return;
-          if (SECURE && nextStage !== NEXT_STAGE[currentStage]) {
+          if (!level.stages.includes(nextStage)) return;
+          if (SECURE && nextStage !== level.next[currentStage]) {
             console.warn("Rejected stage change:", currentStage, "->", nextStage);
             return;
           }
           currentStage = nextStage;
+          // the page can send content changes together with the stage change (for example round 0 and no card drawn yet)
+          const patch = (msg as unknown as Record<string, unknown>)["ctx"];
+          if (patch && typeof patch === "object") ctx = { ...ctx, ...(patch as object) };
           resetStageState();
 
           await generateAndSpeak(null, currentStage);
+        }
+
+        if (msg["type"] === "context") {
+          // the page changed something inside the current part: a card was drawn, the next round starts, a topic was chosen
+          const m3 = msg as unknown as Record<string, unknown>;
+          if (m3["ctx"] && typeof m3["ctx"] === "object") ctx = { ...ctx, ...(m3["ctx"] as object) };
+          if (m3["newRound"] === true) {
+            clearLive();
+            pending = [];
+            presWords = 0;
+            studentTurns = 0;
+            closingSaid = false;
+            roundDoneSent = false;
+            autoNextSent = false;
+          }
+          if (m3["speak"] === true && inflight === 0) await generateAndSpeak(null, currentStage);
         }
 
         if (msg["type"] === "speaking") {
@@ -577,7 +485,8 @@ wss.on("connection", (ws: WebSocket, req) => {
           return;
         }
 
-        if (AI_ONLY_STAGES.has(currentStage)) {
+        // the AI speaks alone in this part, or a round just finished, or the student must draw a card first
+        if (level.aiOnlyStages.has(currentStage) || roundDoneSent || level.muted?.(currentStage, ctx)) {
           ws.send(JSON.stringify({ type: "turn_complete" }));
           return;
         }
@@ -611,14 +520,18 @@ wss.on("connection", (ws: WebSocket, req) => {
         const asksEnglish = /(speak|talk|switch|sprich|sprechen|wechsel).*(english|englisch)/i.test(userText);
         const asksGerman = /(speak|talk|switch|sprich|sprechen|wechsel).*(german|deutsch)/i.test(userText);
         if (userText.split(/\s+/).length <= 8) {
-          if (asksEnglish) currentLang = "en";
+          if (asksEnglish) {
+            currentLang = "en";
+            log.askedForEnglish = true;
+          }
           else if (asksGerman) currentLang = "de";
         }
 
         console.log("STT:", userText);
         ws.send(JSON.stringify({ type: "transcript_user", text: userText }));
+        if (currentStage !== "RESULT") log.addStudent(currentStage, userText, transcription as unknown as WhisperMeta);
 
-        if (SILENT_STAGES.has(currentStage)) {
+        if (level.silentStages.has(currentStage)) {
           const hist = sessions.get(sessionId) || [];
           const last = hist[hist.length - 1];
           if (last && last.role === "user") last.content += " " + userText;
@@ -633,7 +546,7 @@ wss.on("connection", (ws: WebSocket, req) => {
           return;
         }
 
-        if (TURN_STAGES.has(currentStage)) {
+        if (level.turnStages.has(currentStage)) {
           // collect the sentence; the AI answers when the student has really stopped
           pending.push(userText);
           if (endsWithClosing(userText)) closingSaid = true;

@@ -15,17 +15,18 @@
  *  - Speaking = max. 100 points, graded on task fulfilment, interaction,
  *    coherence, vocabulary, structures and pronunciation. 60 points to pass.
  *
- * STATUS: UI only. The examiner and partner lines are scripted placeholders.
- * The wave moves only when the microphone hears your voice. Nothing is recorded.
+ * STATUS: live voice. Rachel (examiner) and Josh (partner) are real AI voices. The page uses the shared
+ * hook _shared/useVoiceExam.ts and the B1 exam structure lives in backend/levels/b1.ts.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useVoiceExam, BAR_COUNT } from "../../../_shared/useVoiceExam";
+import TeacherReport from "../../../_shared/TeacherReport";
 import "./B1.css";
 
-type B1Stage = "PREP" | "INTRO" | "TEIL1" | "TEIL2" | "TEIL3" | "RESULT";
+type B1Stage = "PREP" | "INTRO" | "TEIL1" | "TEIL2" | "TEIL3" | "TEIL2B" | "TEIL3B" | "RESULT";
 type Speaker = "examiner" | "partner" | "user";
-type ChatMessage = { id: number; sender: Speaker | "system"; text: string; time: string };
 type Card = { title: string; intro?: string; items: string[]; prompts: string[] };
 
 const PREP_SECONDS = 900; // 15 minutes of preparation
@@ -36,7 +37,9 @@ const STAGES: { key: B1Stage; label: string; sub: string; seconds: number }[] = 
   { key: "INTRO", label: "Intro", sub: "Einleitung", seconds: 0 }, // not timed
   { key: "TEIL1", label: "Teil 1", sub: "Gemeinsam planen", seconds: 180 },
   { key: "TEIL2", label: "Teil 2", sub: "Präsentation", seconds: 240 },
-  { key: "TEIL3", label: "Teil 3", sub: "Feedback & Fragen", seconds: 120 },
+  { key: "TEIL3", label: "Teil 3", sub: "Feedback an Sie", seconds: 120 },
+  { key: "TEIL2B", label: "Teil 2", sub: "Josh präsentiert", seconds: 240 },
+  { key: "TEIL3B", label: "Teil 3", sub: "Ihr Feedback", seconds: 120 },
   { key: "RESULT", label: "Ergebnis", sub: "Bewertung", seconds: 0 },
 ];
 
@@ -99,20 +102,15 @@ const SLIDES = [
   { word: "Folie 5", hint: "Schluss, zusammenfassen, danken" },
 ];
 
-// Teil 3: feedback phrases and the partner's questions
+// Teil 3: feedback phrases
 const FEEDBACK_ITEMS = [
   "Danke für die Präsentation.",
   "Das Thema war interessant, weil …",
   "Besonders gut hat mir … gefallen.",
   "Meine Frage: …",
 ];
-const TEIL3_PROMPTS = [
-  "Danke für deine Präsentation. Wie ist das in deinem Heimatland?",
-  "Was war für dich der größte Vorteil?",
-  "Hast du selbst schon Erfahrungen damit gemacht?",
-];
 
-type ExamContent = { t1: Card; topics: string[] };
+type ExamContent = { t1: Card; topics: string[]; jtopic: string }; // jtopic = the topic Josh presents
 
 function pickOne<T>(list: T[]): T {
   return list[Math.floor(Math.random() * list.length)]!;
@@ -121,52 +119,11 @@ function pickOne<T>(list: T[]): T {
 function makeContent(): ExamContent {
   const first = pickOne(TOPICS);
   const second = pickOne(TOPICS.filter((x) => x !== first));
-  return { t1: pickOne(TEIL1_CARDS), topics: [first, second] };
+  const rest = TOPICS.filter((x) => x !== first && x !== second);
+  return { t1: pickOne(TEIL1_CARDS), topics: [first, second], jtopic: pickOne(rest.length ? rest : [second]) };
 }
 
-const DEFAULT_CONTENT: ExamContent = { t1: TEIL1_CARDS[0]!, topics: [TOPICS[0]!, TOPICS[1]!] };
-
-function scriptFor(stage: B1Stage, content: ExamContent): { sender: Speaker; text: string }[] {
-  switch (stage) {
-    case "PREP":
-      return [
-        {
-          sender: "examiner",
-          text: "Sie haben 15 Minuten Vorbereitungszeit. Sie dürfen Notizen machen, aber keine Wörterbücher oder Handys benutzen. In der Prüfung sprechen Sie bitte frei.",
-        },
-      ];
-    case "INTRO":
-      return [
-        {
-          sender: "examiner",
-          text: "Guten Tag! Mein Name ist Herr Weber. Das ist meine Kollegin. Bitte stellen Sie sich kurz vor. (Die Einleitung wird nicht bewertet.)",
-        },
-      ];
-    case "TEIL1":
-      return [
-        {
-          sender: "examiner",
-          text: `Teil eins: Sie planen gemeinsam etwas. Ihre Aufgabe: „${content.t1.title}“. Besprechen Sie die Punkte, machen Sie Vorschläge und reagieren Sie auf die Ideen Ihres Partners.`,
-        },
-      ];
-    case "TEIL2":
-      return [
-        {
-          sender: "examiner",
-          text: "Teil zwei: Sie halten eine Präsentation mit fünf Folien. Wählen Sie Thema 1 oder Thema 2 und sprechen Sie bitte frei.",
-        },
-      ];
-    case "TEIL3":
-      return [
-        {
-          sender: "examiner",
-          text: "Teil drei: Geben Sie Ihrem Partner Feedback zu seiner Präsentation und stellen Sie ihm eine Frage. Danach beantworten Sie seine Frage.",
-        },
-      ];
-    case "RESULT":
-      return [{ sender: "examiner", text: "Die Prüfung ist beendet. Vielen Dank für Ihre Teilnahme!" }];
-  }
-}
+const DEFAULT_CONTENT: ExamContent = { t1: TEIL1_CARDS[0]!, topics: [TOPICS[0]!, TOPICS[1]!], jtopic: TOPICS[2]! };
 
 function formatClock(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60);
@@ -174,184 +131,54 @@ function formatClock(totalSeconds: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-function nowLabel(): string {
-  return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-/* ---------- REAL MICROPHONE (the wave moves only when you speak) ---------- */
-
-const BAR_COUNT = 28;
-
-function useMic() {
-  const [active, setActive] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
-  const [error, setError] = useState<"denied" | "unavailable" | null>(null);
-
-  const barsRef = useRef<number[]>(new Array<number>(BAR_COUNT).fill(0));
-  const streamRef = useRef<MediaStream | null>(null);
-  const ctxRef = useRef<AudioContext | null>(null);
-  const rafRef = useRef(0);
-  const startingRef = useRef(false);
-
-  const stop = useCallback(() => {
-    cancelAnimationFrame(rafRef.current);
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-    if (ctxRef.current) {
-      void ctxRef.current.close().catch(() => {});
-      ctxRef.current = null;
-    }
-    barsRef.current.fill(0);
-    setActive(false);
-    setSpeaking(false);
-  }, []);
-
-  const start = useCallback(async () => {
-    if (streamRef.current || startingRef.current) return;
-    startingRef.current = true;
-    setError(null);
-    try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error("unsupported");
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
-      });
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
-      if (ctx.state === "suspended") await ctx.resume();
-
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 512;
-      analyser.smoothingTimeConstant = 0.5;
-      ctx.createMediaStreamSource(stream).connect(analyser);
-      streamRef.current = stream;
-      ctxRef.current = ctx;
-
-      const freq = new Uint8Array(analyser.frequencyBinCount);
-      const wave = new Uint8Array(analyser.fftSize);
-      const binHz = ctx.sampleRate / analyser.fftSize;
-      const firstBin = Math.max(1, Math.round(100 / binHz));
-      const lastBin = Math.min(freq.length - 1, Math.round(3800 / binHz));
-      const span = lastBin - firstBin + 1;
-
-      let floor = 0; // room noise, learned in the first half second
-      let frames = 0;
-      let loud = 0;
-      let isSpeaking = false;
-
-      const tick = () => {
-        analyser.getByteTimeDomainData(wave);
-        let sum = 0;
-        for (let i = 0; i < wave.length; i++) {
-          const v = (wave[i]! - 128) / 128;
-          sum += v * v;
-        }
-        const rms = Math.sqrt(sum / wave.length);
-        if (frames < 30) {
-          floor = Math.min(0.08, Math.max(floor, rms));
-          frames += 1;
-        }
-        const voiced = rms > Math.max(0.02, floor * 1.8 + 0.01);
-        if (!voiced && frames >= 30) floor = floor * 0.98 + Math.min(rms, 0.08) * 0.02;
-
-        analyser.getByteFrequencyData(freq);
-        const bars = barsRef.current;
-        for (let b = 0; b < BAR_COUNT; b++) {
-          const from = firstBin + Math.floor((b * span) / BAR_COUNT);
-          const to = Math.max(from + 1, firstBin + Math.floor(((b + 1) * span) / BAR_COUNT));
-          let peak = 0;
-          for (let k = from; k < to && k <= lastBin; k++) peak = Math.max(peak, freq[k]!);
-          const target = voiced ? Math.min(1, (peak / 255) * 1.3) : 0;
-          const old = bars[b]!;
-          const next = target > old ? target : old * 0.82;
-          bars[b] = next < 0.02 ? 0 : next;
-        }
-
-        loud = voiced ? Math.min(loud + 1, 6) : Math.max(loud - 1, 0);
-        const nowSpeaking = loud >= 3;
-        if (nowSpeaking !== isSpeaking) {
-          isSpeaking = nowSpeaking;
-          setSpeaking(nowSpeaking);
-        }
-        rafRef.current = requestAnimationFrame(tick);
-      };
-
-      rafRef.current = requestAnimationFrame(tick);
-      setActive(true);
-    } catch (e) {
-      stop();
-      setError(e instanceof DOMException && e.name === "NotAllowedError" ? "denied" : "unavailable");
-    } finally {
-      startingRef.current = false;
-    }
-  }, [stop]);
-
-  useEffect(() => stop, [stop]); // microphone off when the page closes
-
-  return { active, speaking, error, barsRef, start, stop };
-}
-
 export default function B1ExamPage() {
   const [stage, setStage] = useState<B1Stage>("PREP");
   const [examStarted, setExamStarted] = useState(false);
   const [timer, setTimer] = useState(0);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [activeSpeaker, setActiveSpeaker] = useState<Speaker | null>(null);
   const [content, setContent] = useState<ExamContent>(DEFAULT_CONTENT);
   const [showResult, setShowResult] = useState(false);
-  const [promptNo, setPromptNo] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
-
-  const mic = useMic();
-  const { stop: stopMic } = mic;
 
   const stageRef = useRef<B1Stage>("PREP");
   const contentRef = useRef<ExamContent>(DEFAULT_CONTENT);
-  const messageIdRef = useRef(0);
-  const speakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const goNextRef = useRef<() => void>(() => {});
+  const enterStageRef = useRef<(s: B1Stage) => void>(() => {});
   const waveRef = useRef<HTMLDivElement | null>(null);
 
   const stageIndex = STAGES.findIndex((s) => s.key === stage);
   const stageInfo = STAGES[stageIndex]!;
 
-  const addMessage = useCallback((sender: ChatMessage["sender"], text: string) => {
-    messageIdRef.current += 1;
-    const id = messageIdRef.current;
-    setMessages((prev) => [...prev, { id, sender, text, time: nowLabel() }]);
-  }, []);
+  // live voice: microphone, backend websocket, AI voice, transcripts
+  const voice = useVoiceExam({
+    level: "B1",
+    stageRef,
+    nextStage: (s) => STAGES[STAGES.findIndex((x) => x.key === s) + 1]?.key ?? null,
+    autoAdvanceStages: ["TEIL2B"], // PREP is timed by the page (15 minutes); Josh's presentation moves on when he is finished
+    micOffStages: ["PREP", "TEIL2B", "RESULT"],
+    onAdvance: (to) => enterStageRef.current(to as B1Stage),
+    onResultReady: () => setShowResult(true),
+  });
+  const mic = voice.mic;
+  const messages = voice.messages;
+  const activeSpeaker = voice.activeSpeaker;
 
-  const flashSpeaker = useCallback((who: Speaker) => {
-    setActiveSpeaker(who);
-    if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
-    speakTimerRef.current = setTimeout(() => setActiveSpeaker(null), 3500);
-  }, []);
+  // move to another part: the backend gets the new part and the AI speaks its opening line
+  function enterStage(next: B1Stage) {
+    stageRef.current = next;
+    setStage(next);
+    setPicked(null);
+    voice.addMessage("system", `--- ${next} ---`);
+    voice.changeStage(next, next === "TEIL2" ? { topic: null } : undefined); // keep the topic for Teil 3
+  }
 
-  const enterStage = useCallback(
-    (next: B1Stage) => {
-      stageRef.current = next;
-      setStage(next);
-      setPromptNo(0);
-      setPicked(null);
-      stopMic();
-      addMessage("system", `--- ${next} ---`);
-      const lines = scriptFor(next, contentRef.current);
-      for (const line of lines) addMessage(line.sender, line.text);
-      const last = lines[lines.length - 1];
-      if (last) flashSpeaker(last.sender);
-      if (next === "RESULT") setShowResult(true);
-    },
-    [addMessage, flashSpeaker, stopMic]
-  );
-
-  const goNext = useCallback(() => {
+  function goNext() {
     const idx = STAGES.findIndex((s) => s.key === stageRef.current);
     const nxt = STAGES[idx + 1];
     if (nxt) enterStage(nxt.key);
-  }, [enterStage]);
+  }
 
+  enterStageRef.current = enterStage;
   goNextRef.current = goNext;
 
   // countdown for the current part; moves on by itself when time is up
@@ -377,12 +204,6 @@ export default function B1ExamPage() {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  useEffect(() => {
-    return () => {
-      if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
-    };
-  }, []);
-
   // the wave: every bar follows the real microphone volume
   useEffect(() => {
     let raf = 0;
@@ -402,64 +223,59 @@ export default function B1ExamPage() {
     return () => cancelAnimationFrame(raf);
   }, [mic.barsRef]);
 
+  // if the final scores never arrive (network problem), show the result window anyway
+  useEffect(() => {
+    if (!examStarted || stage !== "RESULT") return;
+    const id = setTimeout(() => setShowResult(true), 30000);
+    return () => clearTimeout(id);
+  }, [examStarted, stage]);
+
   function startExam() {
     const fresh = makeContent();
     contentRef.current = fresh;
     setContent(fresh);
-    setMessages([]);
     setShowResult(false);
+    setPicked(null);
     setExamStarted(true);
-    enterStage("PREP");
+    stageRef.current = "PREP";
+    setStage("PREP");
+    void voice.start("PREP", { t1: fresh.t1, topics: fresh.topics, topic: null, jtopic: fresh.jtopic });
+    voice.addMessage("system", "--- PREP ---");
   }
 
   function endExam() {
-    if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
-    stopMic();
+    voice.stop();
     stageRef.current = "PREP";
     setStage("PREP");
     setExamStarted(false);
-    setActiveSpeaker(null);
     setShowResult(false);
-    setMessages([]);
-    setPromptNo(0);
     setPicked(null);
     setTimer(0);
   }
 
-  // Teil 1 and Teil 3: the partner speaks.
-  function nextPrompt() {
-    if (!examStarted) return;
-    let list: string[] = [];
-    if (stage === "TEIL1") list = content.t1.prompts;
-    if (stage === "TEIL3") list = TEIL3_PROMPTS;
-    if (list.length === 0) return;
-    addMessage("partner", list[promptNo % list.length]!);
-    flashSpeaker("partner");
-    setPromptNo((n) => n + 1);
-  }
-
-  // Teil 2: choose Thema 1 or Thema 2
+  // Teil 2: choose Thema 1 or Thema 2, then Rachel tells the student to start the presentation
   function pickTopic(i: number) {
-    if (!examStarted || stage !== "TEIL2" || picked !== null) return;
+    if (!examStarted || stage !== "TEIL2" || picked !== null || voice.isAiBusy) return;
     setPicked(i);
-    addMessage("system", `--- Sie haben Thema ${i + 1} gewählt: ${content.topics[i]} ---`);
-    addMessage("examiner", "Bitte beginnen Sie Ihre Präsentation. Sie haben fünf Folien.");
-    flashSpeaker("examiner");
+    voice.addMessage("system", `--- Sie haben Thema ${i + 1} gewählt: ${content.topics[i]} ---`);
+    voice.sendContext({ topic: content.topics[i] }, { speak: true });
   }
 
-  const micAllowed = examStarted && (stage === "TEIL1" || stage === "TEIL2" || stage === "TEIL3");
+  const micAllowed = examStarted && (stage === "TEIL1" || stage === "TEIL2" || stage === "TEIL3" || stage === "TEIL3B");
   const isLive = examStarted && stage !== "RESULT";
 
   let statusText = "Press Start Exam";
   if (examStarted) {
     if (stage === "PREP") statusText = "Vorbereitung: Notizen machen";
-    else if (stage === "INTRO") statusText = "Nur Zuhören";
-    else if (stage === "RESULT") statusText = "Prüfung beendet";
+    else if (stage === "RESULT") statusText = voice.scores || showResult ? "Prüfung beendet" : "Auswertung läuft...";
     else if (mic.error === "denied") statusText = "Mikrofon blockiert: Schloss-Symbol anklicken und erlauben";
     else if (mic.error === "unavailable") statusText = "Kein Mikrofon gefunden";
+    else if (voice.isAiBusy) statusText = voice.isSpeaking ? "Zuhören..." : "KI denkt nach...";
+    else if (voice.muted) statusText = "Mikrofon stumm";
+    else if (stage === "TEIL2B") statusText = voice.isSpeaking ? "Josh präsentiert... Zuhören" : "Josh bereitet sich vor...";
+    else if (stage === "TEIL2" && picked === null) statusText = "Bitte wählen Sie ein Thema";
     else if (mic.speaking) statusText = "Sie sprechen... 🎤";
-    else if (mic.active) statusText = "Mikrofon an. Bitte sprechen Sie.";
-    else statusText = "Bereit. Drücken Sie „Sprechen“.";
+    else statusText = "Bereit. Bitte sprechen Sie.";
   }
 
   // preparation counts down, the greeting is not timed (it shows the 15 minutes of speaking)
@@ -566,11 +382,11 @@ export default function B1ExamPage() {
                   type="button"
                   className={`b1-btn mic ${mic.active ? "on" : ""}`}
                   disabled={!micAllowed}
-                  onClick={() => (mic.active ? mic.stop() : void mic.start())}
+                  onClick={() => (mic.active ? mic.stop() : mic.start())}
                 >
-                  {mic.active ? "■ Stop" : "🎙 Sprechen"}
+                  {mic.active ? "🎙 Mikrofon an" : "🔇 Stumm"}
                 </button>
-                <button type="button" className="b1-btn next" disabled={stage === "RESULT"} onClick={goNext}>
+                <button type="button" className="b1-btn next" disabled={stage === "RESULT" || voice.isAiBusy} onClick={goNext}>
                   {stage === "PREP" ? "Zur Einleitung →" : stage === "INTRO" ? "Teil 1 starten →" : "Next part →"}
                 </button>
                 <button type="button" className="b1-btn end full" onClick={endExam}>
@@ -622,22 +438,17 @@ export default function B1ExamPage() {
                 </div>
               ))}
             </div>
-            {examStarted && stage === "TEIL1" && (
-              <button type="button" className="b1-next-btn" onClick={nextPrompt}>
-                Partner schlägt vor &rarr;
-              </button>
-            )}
           </div>
 
           {/* TEIL 2 */}
-          <div className={`b1-task ${stage === "TEIL2" ? "active" : ""}`}>
+          <div className={`b1-task ${stage === "TEIL2" || stage === "TEIL2B" ? "active" : ""}`}>
             <div className="b1-task-head">
               <span className="b1-task-tag">Teil 2</span>
-              {stage === "TEIL2" ? <span className="b1-task-live">AKTIV</span> : <span className="b1-task-points">≈ 3–4 Min. pro Person</span>}
+              {stage === "TEIL2" || stage === "TEIL2B" ? <span className="b1-task-live">AKTIV</span> : <span className="b1-task-points">≈ 3–4 Min. pro Person</span>}
             </div>
             <h3 className="b1-task-title">Präsentation: Thema 1 oder Thema 2</h3>
             <p className="b1-task-text">
-              Wählen Sie ein Thema und halten Sie eine Präsentation mit fünf Folien. Sprechen Sie frei.
+              Wählen Sie ein Thema und halten Sie eine Präsentation mit fünf Folien. Sprechen Sie frei. Danach präsentiert Josh sein Thema: {content.jtopic}.
             </p>
             <div className="b1-wordcards">
               {content.topics.map((name, i) => {
@@ -669,14 +480,14 @@ export default function B1ExamPage() {
           </div>
 
           {/* TEIL 3 */}
-          <div className={`b1-task ${stage === "TEIL3" ? "active" : ""}`}>
+          <div className={`b1-task ${stage === "TEIL3" || stage === "TEIL3B" ? "active" : ""}`}>
             <div className="b1-task-head">
               <span className="b1-task-tag">Teil 3</span>
-              {stage === "TEIL3" ? <span className="b1-task-live">AKTIV</span> : <span className="b1-task-points">≈ 1–2 Min. pro Person</span>}
+              {stage === "TEIL3" || stage === "TEIL3B" ? <span className="b1-task-live">AKTIV</span> : <span className="b1-task-points">≈ 1–2 Min. pro Person</span>}
             </div>
             <h3 className="b1-task-title">Feedback geben und Frage stellen</h3>
             <p className="b1-task-text">
-              Geben Sie Ihrem Partner Feedback zur Präsentation und stellen Sie eine Frage. Danach beantworten Sie seine Frage.
+              Nach Ihrer Präsentation geben Josh und die Prüferin Feedback und stellen Fragen, Sie antworten. Nach Joshs Präsentation geben Sie ihm Feedback und stellen eine Frage.
             </p>
             <div className="b1-keywords">
               {FEEDBACK_ITEMS.map((w) => (
@@ -685,11 +496,6 @@ export default function B1ExamPage() {
                 </div>
               ))}
             </div>
-            {examStarted && stage === "TEIL3" && (
-              <button type="button" className="b1-next-btn" onClick={nextPrompt}>
-                Frage des Partners &rarr;
-              </button>
-            )}
           </div>
         </section>
 
@@ -735,6 +541,37 @@ export default function B1ExamPage() {
             <h2 className="b1-modal-title">B1 Practice Exam Result</h2>
             <p className="b1-modal-sub">Sprechen &bull; Practice mode</p>
 
+            {voice.scores && (
+              <>
+                <div className="b1-score-list">
+                  {voice.scores.official ? (
+                    <>
+                      {voice.scores.official.parts.map((p) => (
+                        <div key={p.key} className="b1-score-row">
+                          <span>{p.label}</span>
+                          <strong>
+                            {p.points} / {p.max}
+                          </strong>
+                        </div>
+                      ))}
+                      <div className="b1-score-row">
+                        <span>Sprechen gesamt</span>
+                        <strong>
+                          {voice.scores.official.total} / {voice.scores.official.max}
+                          {voice.scores.official.total >= voice.scores.official.passMark ? " ✓ bestanden" : ""}
+                        </strong>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="b1-score-row">
+                      <span>Gesamt</span>
+                      <strong>{voice.scores.overall} / 40</strong>
+                    </div>
+                  )}
+                </div>
+                {voice.scores.report ? <TeacherReport scores={voice.scores} /> : <p className="b1-modal-note">{voice.scores.feedback}</p>}
+              </>
+            )}
             <div className="b1-score-list">
               <div className="b1-score-row">
                 <span>Teil 1 · Gemeinsam planen</span>
@@ -755,9 +592,10 @@ export default function B1ExamPage() {
             </div>
 
             <p className="b1-modal-note">
-              Practice mode: no official score is given here. In the real exam the speaking part is graded on task
-              fulfilment, interaction, coherence, vocabulary, structures and pronunciation, and 60 points are needed to
-              pass. A task that is not fulfilled at all receives 0 points. The topics here are practice topics, not real
+              The scores above are an AI estimate for practice. The split into criteria is close to, but not exactly, the
+              real grading sheet. In the real exam two examiners grade the speaking part on task fulfilment, interaction,
+              coherence, vocabulary, structures and pronunciation, the module is worth 100 points and 60 points are
+              needed to pass. A task that is not fulfilled at all receives 0 points. The topics here are practice topics, not real
               exam topics.
             </p>
 
