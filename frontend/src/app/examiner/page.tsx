@@ -208,6 +208,7 @@ export default function ExaminerConsolePage() {
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login/examiner");
+    router.refresh();
   }
 
   const filteredStudents = (data?.students || []).filter((s) => {

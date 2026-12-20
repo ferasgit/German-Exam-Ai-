@@ -21,6 +21,12 @@ export default function StudentHubPage() {
     setActiveReport("b2-exam");
   };
 
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/login/student");
+    router.refresh();
+  }
+
   return (
     <div className="hub-shell">
       {/* HEADER */}
@@ -80,6 +86,14 @@ export default function StudentHubPage() {
               </div>
               <div className="profile-avatar">👨‍💻</div>
             </div>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="nav-tab"
+            >
+              Sign Out
+            </button>
           </div>
         </div>
       </header>

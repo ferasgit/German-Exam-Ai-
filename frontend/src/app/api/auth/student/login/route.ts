@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { connectDB } from "@/lib/mongodb";
 import User from "@/models/User";
-import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/auth";
+import { setSessionCookie, signSessionToken } from "@/lib/auth";
 
 export async function POST(req: Request) {
   try {
@@ -61,15 +61,7 @@ export async function POST(req: Request) {
       },
     });
 
-    response.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7,
-    });
-
-    return response;
+    return setSessionCookie(response, token);
   } catch (error) {
     console.error("Student Login Error:", error);
     return NextResponse.json(

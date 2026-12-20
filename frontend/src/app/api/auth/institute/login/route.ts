@@ -3,13 +3,14 @@ import bcrypt from "bcryptjs";
 import { connectDB } from "@/lib/mongodb";
 import Institute from "@/models/Institute";
 import User from "@/models/User";
-import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/auth";
+import { setSessionCookie, signSessionToken } from "@/lib/auth";
 
 export async function POST(req: Request) {
   try {
-    const { instituteCode, email, password } = await req.json();
+    const { code, instituteCode, email, password } = await req.json();
+    const resolvedCode = instituteCode || code;
 
-    if (!instituteCode || !email || !password) {
+    if (!resolvedCode || !email || !password) {
       return NextResponse.json(
         { error: "Institute code, email, and password are required." },
         { status: 400 }
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
     await connectDB();
 
     const institute = await Institute.findOne({
-      code: instituteCode.trim().toUpperCase(),
+      code: resolvedCode.trim().toUpperCase(),
     });
 
     if (!institute) {
@@ -82,15 +83,7 @@ export async function POST(req: Request) {
       },
     });
 
-    response.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7,
-    });
-
-    return response;
+    return setSessionCookie(response, token);
   } catch (error) {
     console.error("Institute Login Error:", error);
     return NextResponse.json(
