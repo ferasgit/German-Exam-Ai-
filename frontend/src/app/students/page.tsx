@@ -26,7 +26,7 @@ const HUB_CARDS: HubCard[] = [
     imageAlt: "German Practice Modules",
     skills: "Reading • Writing • Listening • Speech • Debate",
     actionLabel: "Open →",
-    href: "/students/Practise",
+    href: "/students/practice",
   },
   {
     id: "activity",

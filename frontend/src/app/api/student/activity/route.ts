@@ -5,6 +5,7 @@ import User from "@/models/User";
 import Batch from "@/models/Batch";
 import Institute from "@/models/Institute";
 import UserActivity from "@/models/UserActivity";
+import PracticeAttempt from "@/models/PracticeAttempt";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
 
 async function requireStudent() {
@@ -28,13 +29,16 @@ export async function GET() {
 
     await connectDB();
 
-    const [studentDoc, activities] = await Promise.all([
+    const [studentDoc, activities, practiceAttempts] = await Promise.all([
       User.findById(session.userId)
-        .select("name email targetLevel instituteId batchId status")
+        .select("name email targetLevel instituteId batchId status xp streak lastActiveAt")
         .lean(),
       UserActivity.find({ userId: session.userId })
         .sort({ createdAt: -1 })
         .limit(20)
+        .lean(),
+      PracticeAttempt.find({ studentId: session.userId })
+        .select("xpEarned createdAt")
         .lean(),
     ]);
 
@@ -62,11 +66,14 @@ export async function GET() {
     ]);
 
     // Compute streak from recent activity dates (consecutive days ending today or yesterday)
-    const activityDays = new Set(
-      activities
+    const activityDays = new Set([
+      ...activities
         .filter((a) => a.createdAt)
-        .map((a) => new Date(a.createdAt).toISOString().slice(0, 10))
-    );
+        .map((a) => new Date(a.createdAt).toISOString().slice(0, 10)),
+      ...practiceAttempts
+        .filter((p) => p.createdAt)
+        .map((p) => new Date(p.createdAt).toISOString().slice(0, 10)),
+    ]);
     let computedStreak = 0;
     const cursor = new Date();
     if (!activityDays.has(cursor.toISOString().slice(0, 10))) {
@@ -77,20 +84,22 @@ export async function GET() {
       cursor.setUTCDate(cursor.getUTCDate() - 1);
     }
 
-    const ownActivityXp = activities.reduce(
-      (sum, a) =>
-        sum +
-        Number(
-          a.xpEarned ??
-            (a as unknown as { xp?: number; totalXp?: number }).xp ??
-            (a as unknown as { totalXp?: number }).totalXp ??
-            0
-        ),
-      0
-    );
+    const ownActivityXp =
+      activities.reduce(
+        (sum, a) =>
+          sum +
+          Number(
+            a.xpEarned ??
+              (a as unknown as { xp?: number; totalXp?: number }).xp ??
+              (a as unknown as { totalXp?: number }).totalXp ??
+              0
+          ),
+        0
+      ) +
+      practiceAttempts.reduce((sum, p) => sum + Number(p.xpEarned ?? 0), 0);
 
-    let totalXp = Number(student.xp ?? ownActivityXp);
-    const streak = Number(student.streak ?? computedStreak);
+    let totalXp = Math.max(Number(student.xp ?? 0), ownActivityXp);
+    const streak = Math.max(Number(student.streak ?? 0), computedStreak);
     const tokens = Number(instituteDoc?.tokenBalance ?? 0);
 
     let instituteRank = 1;
@@ -116,7 +125,7 @@ export async function GET() {
     if (student.instituteId) {
       const [instStudents, instBatches] = await Promise.all([
         User.find({ instituteId: student.instituteId, role: "student" })
-          .select("_id name batchId")
+          .select("_id name batchId xp")
           .lean(),
         Batch.find({ instituteId: student.instituteId })
           .select("_id name")
@@ -124,11 +133,14 @@ export async function GET() {
       ]);
 
       const instStudentIds = instStudents.map((s) => s._id);
-      const instActivities = await UserActivity.find({
-        userId: { $in: instStudentIds },
-      })
-        .select("userId xpEarned")
-        .lean();
+      const [instActivities, instPracticeAttempts] = await Promise.all([
+        UserActivity.find({ userId: { $in: instStudentIds } })
+          .select("userId xpEarned")
+          .lean(),
+        PracticeAttempt.find({ studentId: { $in: instStudentIds } })
+          .select("studentId xpEarned")
+          .lean(),
+      ]);
 
       const xpByUser = new Map<string, number>();
       for (const act of instActivities) {
@@ -141,6 +153,11 @@ export async function GET() {
         );
         xpByUser.set(uid, (xpByUser.get(uid) || 0) + val);
       }
+      for (const pat of instPracticeAttempts) {
+        const uid = String(pat.studentId || "");
+        if (!uid) continue;
+        xpByUser.set(uid, (xpByUser.get(uid) || 0) + Number(pat.xpEarned ?? 0));
+      }
 
       const batchNameById = new Map<string, string>(
         instBatches.map((b) => [String(b._id), b.name || "Batch"])
@@ -150,7 +167,7 @@ export async function GET() {
         .map((s) => {
           const sid = String(s._id);
           const sExtra = s as typeof s & { xp?: number };
-          const xp = Number(sExtra.xp ?? xpByUser.get(sid) ?? 0);
+          const xp = Math.max(Number(sExtra.xp ?? 0), xpByUser.get(sid) ?? 0);
           const bid = s.batchId ? String(s.batchId) : null;
           return {
             id: sid,

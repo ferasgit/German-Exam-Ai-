@@ -7,9 +7,7 @@ import StudentNavbar from "./StudentNavbar";
 
 export default function StudentShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const isStudioRoute =
-    pathname.startsWith("/students/Activity") ||
-    pathname.startsWith("/students/Practise");
+  const isStudioRoute = pathname.startsWith("/students/Activity");
 
   if (isStudioRoute) {
     return <>{children}</>;
