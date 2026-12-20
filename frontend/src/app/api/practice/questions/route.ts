@@ -81,13 +81,16 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    return NextResponse.json({
-      board,
-      level,
-      skill,
-      teil,
-      questions: sanitizedQuestions,
-    });
+    return NextResponse.json(
+      {
+        board,
+        level,
+        skill,
+        teil,
+        questions: sanitizedQuestions,
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (error) {
     console.error("GET /api/practice/questions error:", error);
     return NextResponse.json(

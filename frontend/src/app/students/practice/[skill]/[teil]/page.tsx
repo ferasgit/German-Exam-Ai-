@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { parseSkill } from "@/lib/practiceConfig";
 import type { PracticeTeil } from "@/models/PracticeQuestion";
-import PracticeTeilPreviewClient from "@/components/students/PracticeTeilPreviewClient";
+import PracticeRunnerClient from "@/components/students/PracticeRunnerClient";
 
 function parseTeilParam(raw: string): PracticeTeil | null {
   const match = raw.toLowerCase().match(/^(?:teil-)?([123])$/);
@@ -25,8 +25,8 @@ export default async function PracticeTeilPage({
   }
 
   return (
-    <Suspense fallback={<div className="pr-skeleton">Loading Teil questions...</div>}>
-      <PracticeTeilPreviewClient skill={skill} teil={teil} />
+    <Suspense fallback={<div className="pr-skeleton">Loading Practice Runner...</div>}>
+      <PracticeRunnerClient skill={skill} teil={teil} />
     </Suspense>
   );
 }

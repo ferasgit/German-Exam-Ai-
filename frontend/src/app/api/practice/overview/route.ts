@@ -104,21 +104,24 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    return NextResponse.json({
-      board,
-      level,
-      studentTargetLevel,
-      skill,
-      section: {
-        skill: sectionMeta.skill,
-        germanTitle: sectionMeta.germanTitle,
-        englishTitle: sectionMeta.englishTitle,
-        displayTitle: sectionMeta.displayTitle,
-        description: sectionMeta.description,
-        durationApprox: sectionMeta.durationApprox,
+    return NextResponse.json(
+      {
+        board,
+        level,
+        studentTargetLevel,
+        skill,
+        section: {
+          skill: sectionMeta.skill,
+          germanTitle: sectionMeta.germanTitle,
+          englishTitle: sectionMeta.englishTitle,
+          displayTitle: sectionMeta.displayTitle,
+          description: sectionMeta.description,
+          durationApprox: sectionMeta.durationApprox,
+        },
+        teile: teileWithStats,
       },
-      teile: teileWithStats,
-    });
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (error) {
     console.error("GET /api/practice/overview error:", error);
     return NextResponse.json(

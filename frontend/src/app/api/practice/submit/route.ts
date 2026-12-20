@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/mongodb";
 import { requireStudentSession } from "@/lib/studentAuth";
+import {
+  evaluateSpeakingSubmission,
+  evaluateWritingSubmission,
+  type InlineWritingMatch,
+  type PracticeRubric,
+} from "@/lib/practiceEvaluator";
 import PracticeQuestion, { type CefrLevel } from "@/models/PracticeQuestion";
 import PracticeAttempt from "@/models/PracticeAttempt";
 import User from "@/models/User";
@@ -13,6 +19,14 @@ const LEVEL_XP: Record<CefrLevel, number> = {
   B1: 25,
   B2: 30,
 };
+
+interface FieldEvaluationResult {
+  key: string;
+  label: string;
+  userValue: string;
+  expected: string;
+  isMatch: boolean;
+}
 
 function normalizeBooleanAnswer(val: unknown): boolean | null {
   if (typeof val === "boolean") return val;
@@ -73,8 +87,13 @@ export async function POST(req: NextRequest) {
 
     let isCorrect = false;
     let score = 0;
-    const mistakes: string[] = [];
+    let mistakes: string[] = [];
     let feedback = question.explanation;
+    let fieldResults: FieldEvaluationResult[] | undefined;
+    let rubric: PracticeRubric | undefined;
+    let inlineMatches: InlineWritingMatch[] | undefined;
+    let suggestedCorrection: string | undefined;
+    let modelAnswer: string | undefined;
 
     if (typeof question.correctAnswer === "boolean") {
       const parsed = normalizeBooleanAnswer(body.userAnswer);
@@ -102,8 +121,8 @@ export async function POST(req: NextRequest) {
 
       const normSubmitted = normalizeText(submitted);
       const normExpected = normalizeText(expected);
-      const submittedPrefix = normSubmitted.match(/^([a-c])\)/)?.[1];
-      const expectedPrefix = normExpected.match(/^([a-c])\)/)?.[1];
+      const submittedPrefix = normSubmitted.match(/^([a-d])\)/)?.[1];
+      const expectedPrefix = normExpected.match(/^([a-d])\)/)?.[1];
 
       isCorrect =
         normSubmitted === normExpected ||
@@ -120,6 +139,7 @@ export async function POST(req: NextRequest) {
           : {};
 
       let matched = 0;
+      fieldResults = [];
       for (const field of question.formFields) {
         const rawVal = submittedRecord[field.key];
         const actual = typeof rawVal === "string" ? rawVal.trim() : "";
@@ -127,7 +147,16 @@ export async function POST(req: NextRequest) {
           .split("/")
           .map((alt) => normalizeText(alt));
 
-        if (actual && alternatives.includes(normalizeText(actual))) {
+        const isMatch = Boolean(actual && alternatives.includes(normalizeText(actual)));
+        fieldResults.push({
+          key: field.key,
+          label: field.label,
+          userValue: actual,
+          expected: field.expected,
+          isMatch,
+        });
+
+        if (isMatch) {
           matched += 1;
         } else {
           mistakes.push(
@@ -142,45 +171,73 @@ export async function POST(req: NextRequest) {
         ? `Great form accuracy (${matched}/${question.formFields.length} fields matched). ${question.explanation}`
         : `Matched ${matched}/${question.formFields.length} fields. Review the highlighted entries.`;
     } else {
-      // Guided Writing / Speaking checklist tasks
+      // Guided Writing (Schreiben Teil 2) or Speaking (Sprechen Teil 1-3)
       const points = question.checklistPoints ?? [];
       let text = "";
-      let checkedCount = 0;
+      let checkedPoints: string[] = [];
 
       if (typeof body.userAnswer === "string") {
         text = body.userAnswer.trim();
       } else if (Array.isArray(body.userAnswer)) {
-        checkedCount = body.userAnswer.length;
+        checkedPoints = body.userAnswer.filter(
+          (item): item is string => typeof item === "string"
+        );
       } else if (typeof body.userAnswer === "object") {
         const payload = body.userAnswer as {
           text?: unknown;
+          transcript?: unknown;
           checkedPoints?: unknown;
         };
-        if (typeof payload.text === "string") {
+        if (typeof payload.transcript === "string") {
+          text = payload.transcript.trim();
+        } else if (typeof payload.text === "string") {
           text = payload.text.trim();
         }
         if (Array.isArray(payload.checkedPoints)) {
-          checkedCount = payload.checkedPoints.length;
+          checkedPoints = payload.checkedPoints.filter(
+            (item): item is string => typeof item === "string"
+          );
         }
       }
 
-      const wordCount = text ? text.split(/\s+/).filter(Boolean).length : 0;
-      if (points.length > 0 && checkedCount > 0) {
-        score = Math.min(100, Math.round((checkedCount / points.length) * 100));
-      } else if (wordCount > 0) {
-        const targetWords = question.level === "A1" ? 25 : question.level === "A2" ? 40 : 75;
-        score = Math.min(100, Math.max(40, Math.round((wordCount / targetWords) * 100)));
+      if (question.skill === "sprechen") {
+        const evalRes = await evaluateSpeakingSubmission({
+          transcript: text,
+          checkedPoints,
+          checklistPoints: points,
+          level: question.level,
+          examBoard: question.examBoard,
+          title: question.title,
+          instruction: question.instruction,
+          passage: question.passage,
+          explanation: question.explanation,
+        });
+        score = evalRes.score;
+        isCorrect = evalRes.isCorrect;
+        rubric = evalRes.rubric;
+        mistakes = evalRes.mistakes;
+        feedback = evalRes.feedback;
+        modelAnswer = evalRes.modelAnswer;
       } else {
-        score = 0;
+        const evalRes = await evaluateWritingSubmission({
+          text,
+          checkedPoints,
+          checklistPoints: points,
+          level: question.level,
+          examBoard: question.examBoard,
+          title: question.title,
+          instruction: question.instruction,
+          passage: question.passage,
+          explanation: question.explanation,
+        });
+        score = evalRes.score;
+        isCorrect = evalRes.isCorrect;
+        rubric = evalRes.rubric;
+        mistakes = evalRes.mistakes;
+        inlineMatches = evalRes.inlineMatches;
+        suggestedCorrection = evalRes.suggestedCorrection;
+        feedback = evalRes.feedback;
       }
-
-      isCorrect = score >= 60;
-      if (!isCorrect && points.length > 0) {
-        mistakes.push("Ensure all required Leitpunkte / checklist points are covered.");
-      }
-      feedback = isCorrect
-        ? `Response recorded (${score}%). ${question.explanation}`
-        : `Needs more detail (${score}%). ${question.explanation}`;
     }
 
     const baseXp = LEVEL_XP[question.level] ?? 20;
@@ -237,7 +294,6 @@ export async function POST(req: NextRequest) {
         (sum, a) => sum + Number(a.xpEarned ?? 0),
         0
       );
-      // priorPractice already includes the just-created PracticeAttempt
       currentXp = Math.max(currentXp + xpEarned, activitySum + practiceSum);
     } else {
       currentXp += xpEarned;
@@ -254,6 +310,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       isCorrect,
       score,
+      correctAnswer: question.correctAnswer,
+      audioTranscript: question.audioText ?? undefined,
+      fieldResults,
+      rubric,
+      inlineMatches,
+      suggestedCorrection,
+      modelAnswer,
       explanation: question.explanation,
       mistakes,
       feedback,
