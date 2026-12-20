@@ -1174,6 +1174,138 @@
   font-weight: 600;
 }
 
+.st-review-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(244, 63, 94, 0.1);
+  border: 1px solid rgba(251, 113, 133, 0.3);
+  color: #fda4af;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.st-perf-item-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.st-details-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(9, 10, 15, 0.72);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.st-details-btn:hover {
+  color: var(--gold-champagne);
+  border-color: var(--border-gold);
+  background: rgba(250, 204, 21, 0.08);
+}
+
+.st-retry-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 9px;
+  border: 1px solid var(--border-gold);
+  background: rgba(250, 204, 21, 0.09);
+  color: var(--gold-champagne);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.st-retry-link:hover {
+  background: rgba(250, 204, 21, 0.18);
+  border-color: var(--border-gold-strong);
+}
+
+.st-perf-skill-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.st-skill-stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: rgba(9, 10, 15, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.st-skill-stat-name {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.st-skill-stat-val {
+  color: var(--gold-champagne);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.st-perf-skeleton {
+  height: 112px;
+  border-radius: 18px;
+  background: linear-gradient(
+    90deg,
+    rgba(14, 16, 23, 0.72) 25%,
+    rgba(250, 204, 21, 0.06) 50%,
+    rgba(14, 16, 23, 0.72) 75%
+  );
+  background-size: 200% 100%;
+  border: 1px solid var(--border-subtle);
+  animation: stShimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes stShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.st-empty-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 9px 18px;
+  border-radius: 11px;
+  background: var(--gold-gradient);
+  color: #141004;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 6px 20px rgba(250, 204, 21, 0.22);
+}
+
 /* ---------- MODALS ---------- */
 .st-modal-backdrop {
   position: fixed;
