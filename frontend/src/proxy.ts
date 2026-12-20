@@ -39,7 +39,7 @@ const PROTECTED_ROUTES: RouteRule[] = [
   { prefix: "/institute", allowedRole: "director", loginPath: "/login/institute" },
 ];
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   const rule = PROTECTED_ROUTES.find(
