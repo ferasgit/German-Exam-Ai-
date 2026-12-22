@@ -278,6 +278,12 @@ export default function ActivityPage() {
         >
           Article Sprint
         </button>
+        <button
+          className="a-nav-link"
+          onClick={() => router.push("/students/Activity/remember-me")}
+        >
+          Remember me
+        </button>
 
         <div className="a-sidebar-foot">
           <span className="a-level-badge">A1 – C1</span>
