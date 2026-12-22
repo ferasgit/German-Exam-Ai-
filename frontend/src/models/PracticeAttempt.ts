@@ -14,11 +14,13 @@ export interface IPracticeAttempt extends Document {
   skill: PracticeSkill;
   teil: PracticeTeil;
   userAnswer: unknown;
+  correctAnswer?: unknown;
   isCorrect: boolean;
   score: number;
   mistakes?: string[];
   feedback?: string;
   xpEarned: number;
+  isRetry: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -58,11 +60,13 @@ const PracticeAttemptSchema = new Schema<IPracticeAttempt>(
       required: true,
     },
     userAnswer: { type: Schema.Types.Mixed, required: true },
+    correctAnswer: { type: Schema.Types.Mixed, default: undefined },
     isCorrect: { type: Boolean, required: true, default: false },
     score: { type: Number, required: true, default: 0, min: 0, max: 100 },
     mistakes: { type: [String], default: undefined },
     feedback: { type: String, default: undefined },
     xpEarned: { type: Number, required: true, default: 0 },
+    isRetry: { type: Boolean, required: true, default: false },
   },
   { timestamps: true }
 );

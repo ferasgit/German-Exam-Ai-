@@ -27,6 +27,9 @@ interface TeilOverviewItem extends TeilMeta {
   completedCount: number;
   totalQuestions: number;
   completionPercent: number;
+  completedToday?: boolean;
+  mistakeCount?: number;
+  remainingTodayCount?: number;
 }
 
 interface OverviewApiResponse {
@@ -34,6 +37,7 @@ interface OverviewApiResponse {
   level: CefrLevel;
   studentTargetLevel: CefrLevel;
   skill: PracticeSkill;
+  nextRefreshAt?: string;
   section: {
     skill: PracticeSkill;
     germanTitle: string;
@@ -386,9 +390,16 @@ export default function PracticeOverviewClient({
                       </div>
                     </div>
 
-                    <Link href={startHref} className="pr-start-btn">
-                      Start &rarr;
-                    </Link>
+                    <div className="pr-teil-actions-col">
+                      {teil.completedToday && (
+                        <span className="pr-done-badge">
+                          Done Today · Refreshes at 12:00 AM
+                        </span>
+                      )}
+                      <Link href={startHref} className="pr-start-btn">
+                        {teil.completedToday ? "Review →" : "Start →"}
+                      </Link>
+                    </div>
                   </div>
 
                   <div className="pr-teil-stats-row">

@@ -53,6 +53,13 @@ export async function GET(req: NextRequest) {
         .lean(),
     ]);
 
+    const now = new Date();
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+    const nextMidnight = new Date(startOfToday);
+    nextMidnight.setDate(startOfToday.getDate() + 1);
+    const nextRefreshAt = nextMidnight.toISOString();
+
     const questionIdsByTeil = new Map<number, Set<string>>();
     for (const q of questions) {
       const set = questionIdsByTeil.get(q.teil) || new Set<string>();
@@ -60,8 +67,11 @@ export async function GET(req: NextRequest) {
       questionIdsByTeil.set(q.teil, set);
     }
 
-    // Track latest attempt per questionId inside each Teil
+    // Track latest attempt, mastered status, and today's attempts per questionId inside each Teil
     const latestByTeilQuestion = new Map<number, Map<string, boolean>>();
+    const masteredByTeil = new Map<number, Set<string>>();
+    const todayByTeil = new Map<number, Set<string>>();
+
     for (const att of attempts) {
       const qid = String(att.questionId);
       const validIds = questionIdsByTeil.get(att.teil);
@@ -72,11 +82,26 @@ export async function GET(req: NextRequest) {
         teilMap.set(qid, Boolean(att.isCorrect));
       }
       latestByTeilQuestion.set(att.teil, teilMap);
+
+      if (att.isCorrect) {
+        const mastered = masteredByTeil.get(att.teil) || new Set<string>();
+        mastered.add(qid);
+        masteredByTeil.set(att.teil, mastered);
+      }
+
+      if (att.createdAt && new Date(att.createdAt) >= startOfToday) {
+        const todaySet = todayByTeil.get(att.teil) || new Set<string>();
+        todaySet.add(qid);
+        todayByTeil.set(att.teil, todaySet);
+      }
     }
 
     const teileWithStats = sectionMeta.teile.map((teilMeta) => {
-      const totalQuestions = questionIdsByTeil.get(teilMeta.teil)?.size ?? 0;
+      const qidSet = questionIdsByTeil.get(teilMeta.teil) || new Set<string>();
+      const totalQuestions = qidSet.size;
       const latestMap = latestByTeilQuestion.get(teilMeta.teil) || new Map<string, boolean>();
+      const masteredSet = masteredByTeil.get(teilMeta.teil) || new Set<string>();
+      const todaySet = todayByTeil.get(teilMeta.teil) || new Set<string>();
 
       let correctCount = 0;
       let wrongCount = 0;
@@ -85,6 +110,14 @@ export async function GET(req: NextRequest) {
         else wrongCount += 1;
       }
 
+      let remainingTodayCount = 0;
+      for (const qid of qidSet) {
+        if (!masteredSet.has(qid) && !todaySet.has(qid)) {
+          remainingTodayCount += 1;
+        }
+      }
+
+      const completedToday = totalQuestions > 0 && remainingTodayCount === 0;
       const completedCount = latestMap.size;
       const accuracyPercent =
         completedCount > 0 ? Math.round((correctCount / completedCount) * 100) : 0;
@@ -101,6 +134,9 @@ export async function GET(req: NextRequest) {
         completedCount,
         totalQuestions,
         completionPercent,
+        completedToday,
+        mistakeCount: wrongCount,
+        remainingTodayCount,
       };
     });
 
@@ -110,6 +146,7 @@ export async function GET(req: NextRequest) {
         level,
         studentTargetLevel,
         skill,
+        nextRefreshAt,
         section: {
           skill: sectionMeta.skill,
           germanTitle: sectionMeta.germanTitle,

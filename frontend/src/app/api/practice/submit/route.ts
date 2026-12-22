@@ -52,9 +52,11 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as {
       questionId?: unknown;
       userAnswer?: unknown;
+      isRetry?: unknown;
     };
 
     const questionId = typeof body.questionId === "string" ? body.questionId : "";
+    const isRetry = body.isRetry === true;
     if (!mongoose.Types.ObjectId.isValid(questionId)) {
       return NextResponse.json({ error: "Invalid questionId." }, { status: 400 });
     }
@@ -65,17 +67,19 @@ export async function POST(req: NextRequest) {
 
     await connectDB();
 
-    const [question, student, priorCorrectAttempt] = await Promise.all([
+    const [question, student, priorAttempts] = await Promise.all([
       PracticeQuestion.findById(questionId).lean(),
       User.findById(session.userId).select("xp streak lastActiveAt").lean(),
-      PracticeAttempt.findOne({
+      PracticeAttempt.find({
         studentId: session.userId,
         questionId,
-        isCorrect: true,
       })
-        .select("_id")
+        .select("isCorrect")
         .lean(),
     ]);
+
+    const priorCorrectAttempt = priorAttempts.some((a) => a.isCorrect);
+    const priorAnyAttempt = priorAttempts.length > 0;
 
     if (!question) {
       return NextResponse.json({ error: "Question not found." }, { status: 404 });
@@ -241,7 +245,29 @@ export async function POST(req: NextRequest) {
     }
 
     const baseXp = LEVEL_XP[question.level] ?? 20;
-    const xpEarned = isCorrect ? (priorCorrectAttempt ? 5 : baseXp) : 5;
+    const xpEarned =
+      priorCorrectAttempt || isRetry
+        ? 0
+        : isCorrect
+          ? baseXp
+          : priorAnyAttempt
+            ? 0
+            : 5;
+
+    let correctAnswerSnapshot: unknown = question.correctAnswer;
+    if (correctAnswerSnapshot === undefined) {
+      if (question.formFields && question.formFields.length > 0) {
+        correctAnswerSnapshot = Object.fromEntries(
+          question.formFields.map((f) => [f.key, f.expected])
+        );
+      } else if (question.skill === "schreiben") {
+        correctAnswerSnapshot = suggestedCorrection ?? question.explanation;
+      } else if (question.skill === "sprechen") {
+        correctAnswerSnapshot = modelAnswer ?? question.explanation;
+      } else {
+        correctAnswerSnapshot = question.explanation;
+      }
+    }
 
     await PracticeAttempt.create({
       studentId: session.userId,
@@ -251,11 +277,13 @@ export async function POST(req: NextRequest) {
       skill: question.skill,
       teil: question.teil,
       userAnswer: body.userAnswer,
+      correctAnswer: correctAnswerSnapshot,
       isCorrect,
       score,
       mistakes: mistakes.length > 0 ? mistakes : undefined,
       feedback,
       xpEarned,
+      isRetry,
     });
 
     // Compute updated streak
@@ -321,6 +349,7 @@ export async function POST(req: NextRequest) {
       mistakes,
       feedback,
       xpEarned,
+      isRetry,
       streak: nextStreak,
       totalXp: currentXp,
     });

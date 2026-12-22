@@ -6,6 +6,24 @@ import { parseBoard, parseLevel, parseSkill } from "@/lib/practiceConfig";
 import PracticeQuestion, { type PracticeTeil } from "@/models/PracticeQuestion";
 import PracticeAttempt from "@/models/PracticeAttempt";
 
+type QuestionMode = "daily" | "mistakes" | "retry";
+
+function parseMode(raw: string | null): QuestionMode {
+  const lower = (raw || "").toLowerCase();
+  if (lower === "mistakes") return "mistakes";
+  if (lower === "retry") return "retry";
+  return "daily";
+}
+
+function shuffleArray<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 export async function GET(req: NextRequest) {
   try {
     const session = await requireStudentSession();
@@ -19,9 +37,17 @@ export async function GET(req: NextRequest) {
     const skill = parseSkill(params.get("skill")) ?? "lesen";
     const rawTeil = Number(params.get("teil") || "1");
     const teil: PracticeTeil = rawTeil === 2 ? 2 : rawTeil === 3 ? 3 : 1;
+    const mode = parseMode(params.get("mode"));
 
     await connectDB();
     await ensurePracticeSeeded();
+
+    const now = new Date();
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+    const nextMidnight = new Date(startOfToday);
+    nextMidnight.setDate(startOfToday.getDate() + 1);
+    const nextRefreshAt = nextMidnight.toISOString();
 
     const questions = await PracticeQuestion.find({
       examBoard: board,
@@ -44,8 +70,18 @@ export async function GET(req: NextRequest) {
       string,
       { isCorrect: boolean; score: number; xpEarned: number; createdAt: Date }
     >();
+    const masteredQuestionIds = new Set<string>();
+    const todayAttemptedIds = new Set<string>();
+    const mistakeQuestionIds = new Set<string>();
+
     for (const att of attempts) {
       const qid = String(att.questionId);
+      if (att.isCorrect) {
+        masteredQuestionIds.add(qid);
+      }
+      if (att.createdAt && new Date(att.createdAt) >= startOfToday) {
+        todayAttemptedIds.add(qid);
+      }
       if (!latestAttemptByQid.has(qid)) {
         latestAttemptByQid.set(qid, {
           isCorrect: att.isCorrect,
@@ -53,10 +89,45 @@ export async function GET(req: NextRequest) {
           xpEarned: att.xpEarned,
           createdAt: att.createdAt,
         });
+        if (!att.isCorrect) {
+          mistakeQuestionIds.add(qid);
+        }
       }
     }
 
-    const sanitizedQuestions = questions.map((q) => {
+    const dailyAvailable = questions.filter((q) => {
+      const id = String(q._id);
+      return !masteredQuestionIds.has(id) && !todayAttemptedIds.has(id);
+    });
+
+    let selectedQuestions = questions;
+    let completedToday = false;
+    let isRetrySession = false;
+
+    if (mode === "daily") {
+      if (questions.length > 0 && dailyAvailable.length === 0) {
+        selectedQuestions = [];
+        completedToday = true;
+      } else {
+        selectedQuestions = shuffleArray(dailyAvailable);
+      }
+    } else if (mode === "mistakes") {
+      selectedQuestions = questions.filter((q) =>
+        mistakeQuestionIds.has(String(q._id))
+      );
+      completedToday = false;
+      isRetrySession = false;
+    } else {
+      // mode === "retry"
+      const todaySet = questions.filter((q) =>
+        todayAttemptedIds.has(String(q._id))
+      );
+      selectedQuestions = todaySet.length > 0 ? todaySet : questions;
+      completedToday = false;
+      isRetrySession = true;
+    }
+
+    const sanitizedQuestions = selectedQuestions.map((q) => {
       const id = String(q._id);
       return {
         id,
@@ -87,7 +158,15 @@ export async function GET(req: NextRequest) {
         level,
         skill,
         teil,
+        mode,
         questions: sanitizedQuestions,
+        completedToday,
+        nextRefreshAt,
+        mistakeCount: mistakeQuestionIds.size,
+        remainingUnseenCount: dailyAvailable.length,
+        totalMasteredCount: masteredQuestionIds.size,
+        totalQuestionsCount: questions.length,
+        isRetrySession,
       },
       { headers: { "Cache-Control": "no-store" } }
     );

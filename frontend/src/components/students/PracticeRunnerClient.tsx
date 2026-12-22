@@ -86,6 +86,24 @@ interface SessionAttemptRecord {
   result: SubmitApiResponse;
 }
 
+type QuestionMode = "daily" | "mistakes" | "retry";
+
+interface QuestionsApiResponse {
+  board: ExamBoard;
+  level: CefrLevel;
+  skill: PracticeSkill;
+  teil: PracticeTeil;
+  mode: QuestionMode;
+  questions: PracticeQuestionItem[];
+  completedToday: boolean;
+  nextRefreshAt: string;
+  mistakeCount: number;
+  remainingUnseenCount: number;
+  totalMasteredCount: number;
+  totalQuestionsCount: number;
+  isRetrySession: boolean;
+}
+
 const TARGET_WORDS_BY_LEVEL: Record<CefrLevel, number> = {
   A1: 25,
   A2: 45,
@@ -97,6 +115,23 @@ function formatCountdown(seconds: number) {
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function formatHms(ms: number) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  return `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(
+    secs
+  ).padStart(2, "0")}`;
+}
+
+function parseModeParam(raw: string | null): QuestionMode {
+  const lower = (raw || "").toLowerCase();
+  if (lower === "mistakes") return "mistakes";
+  if (lower === "retry") return "retry";
+  return "daily";
 }
 
 function normalizeChoicePrefix(value: string) {
@@ -120,11 +155,24 @@ export default function PracticeRunnerClient({
     ? parseLevel(searchParams.get("level"), fallbackLevel)
     : fallbackLevel;
 
+  const [mode, setMode] = useState<QuestionMode>(() =>
+    parseModeParam(searchParams.get("mode"))
+  );
+  const [reloadNonce, setReloadNonce] = useState(0);
+
   const [allQuestions, setAllQuestions] = useState<PracticeQuestionItem[]>([]);
   const [queue, setQueue] = useState<PracticeQuestionItem[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Daily refresh & retry metadata
+  const [completedToday, setCompletedToday] = useState(false);
+  const [nextRefreshAt, setNextRefreshAt] = useState<string | null>(null);
+  const [mistakeCount, setMistakeCount] = useState(0);
+  const [totalMasteredCount, setTotalMasteredCount] = useState(0);
+  const [isRetrySession, setIsRetrySession] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   // Per-question interactive input state
   const [boolChoice, setBoolChoice] = useState<boolean | null>(null);
@@ -172,6 +220,7 @@ export default function PracticeRunnerClient({
           level,
           skill,
           teil: String(teil),
+          mode,
         });
         const res = await fetch(`/api/practice/questions?${qs.toString()}`, {
           cache: "no-store",
@@ -189,12 +238,18 @@ export default function PracticeRunnerClient({
         }
 
         if (active) {
-          const items: PracticeQuestionItem[] = json.questions || [];
+          const payload = json as QuestionsApiResponse;
+          const items = payload.questions || [];
           setAllQuestions(items);
           setQueue(items);
           setCurrentIndex(0);
           setSessionRecords([]);
           setShowSummary(false);
+          setCompletedToday(Boolean(payload.completedToday));
+          setNextRefreshAt(payload.nextRefreshAt || null);
+          setMistakeCount(Number(payload.mistakeCount || 0));
+          setTotalMasteredCount(Number(payload.totalMasteredCount || 0));
+          setIsRetrySession(Boolean(payload.isRetrySession));
           resetQuestionInputs();
           setSecondsLeft(skill === "schreiben" ? 900 : 600);
         }
@@ -209,7 +264,26 @@ export default function PracticeRunnerClient({
     return () => {
       active = false;
     };
-  }, [board, level, skill, teil, router]);
+  }, [board, level, skill, teil, mode, reloadNonce, router]);
+
+  useEffect(() => {
+    if (!nextRefreshAt || (!completedToday && !showSummary)) {
+      return;
+    }
+    const targetMs = new Date(nextRefreshAt).getTime();
+    const id = window.setInterval(() => {
+      const current = Date.now();
+      setNowMs(current);
+      if (current >= targetMs) {
+        window.clearInterval(id);
+        setMode("daily");
+        setReloadNonce((n) => n + 1);
+      }
+    }, 1000);
+    return () => {
+      window.clearInterval(id);
+    };
+  }, [nextRefreshAt, completedToday, showSummary]);
 
   useEffect(() => {
     if (!timerEnabled || showSummary || loading || queue.length === 0) {
@@ -295,6 +369,7 @@ export default function PracticeRunnerClient({
         body: JSON.stringify({
           questionId: currentQuestion.id,
           userAnswer,
+          isRetry: isRetrySession,
         }),
       });
 
@@ -312,6 +387,14 @@ export default function PracticeRunnerClient({
       const result = data as SubmitApiResponse;
       setCurrentResult(result);
       setSessionRecords((prev) => [...prev, { question: currentQuestion, result }]);
+
+      // Update live mistake counter for summary/completion actions
+      const wasWrongBefore = currentQuestion.latestAttempt?.isCorrect === false;
+      if (!result.isCorrect && !wasWrongBefore) {
+        setMistakeCount((c) => c + 1);
+      } else if (result.isCorrect && wasWrongBefore) {
+        setMistakeCount((c) => Math.max(0, c - 1));
+      }
 
       // Sync navbar XP/Streak and Next.js cache immediately
       await refreshStudent();
@@ -332,17 +415,35 @@ export default function PracticeRunnerClient({
     }
   }
 
-  function handleRetryMistakes() {
+  function launchMode(nextMode: QuestionMode) {
+    setMode(nextMode);
+    setReloadNonce((n) => n + 1);
+  }
+
+  function handleRetryAction() {
+    if (mistakeCount > 0) {
+      launchMode("mistakes");
+      return;
+    }
     const missed = sessionRecords
       .filter((r) => !r.result.isCorrect)
       .map((r) => r.question);
-    const nextQueue = missed.length > 0 ? missed : allQuestions;
-    setQueue(nextQueue);
-    setCurrentIndex(0);
-    setSessionRecords([]);
-    setShowSummary(false);
-    resetQuestionInputs();
+    if (missed.length > 0) {
+      setQueue(missed);
+      setCurrentIndex(0);
+      setSessionRecords([]);
+      setShowSummary(false);
+      resetQuestionInputs();
+      return;
+    }
+    if (allQuestions.length > 0) {
+      launchMode("retry");
+    }
   }
+
+  const msUntilRefresh = nextRefreshAt
+    ? Math.max(0, new Date(nextRefreshAt).getTime() - nowMs)
+    : 0;
 
   function toggleChecklistPoint(pt: string) {
     if (currentResult) return;
@@ -650,14 +751,88 @@ export default function PracticeRunnerClient({
           Loading {board.toUpperCase()} {level} {sectionMeta.germanTitle} Teil{" "}
           {teil} runner...
         </div>
+      ) : completedToday && queue.length === 0 ? (
+        /* DAILY COMPLETION CARD WITH LIVE MIDNIGHT COUNTDOWN */
+        <section className="pr-complete-card">
+          <div>
+            <span className="pr-eyebrow">
+              Daily Set Complete · {board.toUpperCase()} {level}
+            </span>
+            <h2 className="pr-about-title" style={{ marginTop: 4 }}>
+              {sectionMeta.germanTitle} · Teil {teil} Done for Today
+            </h2>
+            <p className="pr-about-desc" style={{ marginTop: 6 }}>
+              You have completed all available unseen questions for today (
+              {totalMasteredCount} mastered in this Teil).
+            </p>
+          </div>
+
+          {nextRefreshAt && (
+            <div className="pr-countdown-box">
+              <div className="pr-countdown-label">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"
+                  />
+                </svg>
+                <span>Next fresh questions unlock in</span>
+              </div>
+              <span className="pr-countdown-clock">{formatHms(msUntilRefresh)}</span>
+            </div>
+          )}
+
+          <div className="pr-actions-row">
+            <div className="pr-sub-controls">
+              {mistakeCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => launchMode("mistakes")}
+                  className="pr-btn-primary"
+                >
+                  Retry Mistakes ({mistakeCount})
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => launchMode("retry")}
+                  className="pr-btn-primary"
+                >
+                  Retry Section (Practice Only)
+                </button>
+              )}
+
+              {nextTeilHref && (
+                <Link href={nextTeilHref} className="pr-btn-ghost">
+                  Next Teil &rarr;
+                </Link>
+              )}
+            </div>
+
+            <Link href={overviewHref} className="pr-btn-ghost">
+              &larr; Back to {sectionMeta.germanTitle} Overview
+            </Link>
+          </div>
+        </section>
       ) : queue.length === 0 ? (
         <div className="pr-runner-card">
           <p className="pr-about-desc">
-            No questions available for {board.toUpperCase()} {level}{" "}
-            {sectionMeta.germanTitle} Teil {teil}.
+            {mode === "mistakes"
+              ? "No outstanding mistakes to retry in this Teil!"
+              : `No questions available for ${board.toUpperCase()} ${level} ${sectionMeta.germanTitle} Teil ${teil}.`}
           </p>
-          <div>
-            <Link href={overviewHref} className="pr-btn-primary">
+          <div className="pr-sub-controls">
+            {mode !== "daily" && (
+              <button
+                type="button"
+                onClick={() => launchMode("daily")}
+                className="pr-btn-primary"
+              >
+                Back to Daily Set
+              </button>
+            )}
+            <Link href={overviewHref} className="pr-btn-ghost">
               &larr; Back to {sectionMeta.germanTitle} Overview
             </Link>
           </div>
@@ -666,7 +841,10 @@ export default function PracticeRunnerClient({
         /* END-OF-SET SESSION SUMMARY SCREEN */
         <section className="pr-summary-card">
           <div>
-            <span className="pr-eyebrow">Session Complete · {board.toUpperCase()} {level}</span>
+            <span className="pr-eyebrow">
+              {isRetrySession ? "Practice Retry Complete" : "Session Complete"} ·{" "}
+              {board.toUpperCase()} {level}
+            </span>
             <h2 className="pr-about-title" style={{ marginTop: 4 }}>
               {sectionMeta.germanTitle} · Teil {teil} Summary
             </h2>
@@ -684,10 +862,30 @@ export default function PracticeRunnerClient({
               </p>
             </div>
             <div className="pr-summary-kpi">
-              <p className="pr-summary-kpi-label">XP Earned</p>
-              <p className="pr-summary-kpi-val gold">+{sessionXp} XP</p>
+              <p className="pr-summary-kpi-label">
+                {isRetrySession ? "Practice Mode" : "XP Earned"}
+              </p>
+              <p className="pr-summary-kpi-val gold">
+                {isRetrySession ? "0 XP (Retry)" : `+${sessionXp} XP`}
+              </p>
             </div>
           </div>
+
+          {nextRefreshAt && (
+            <div className="pr-countdown-box">
+              <div className="pr-countdown-label">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"
+                  />
+                </svg>
+                <span>Next fresh questions unlock in</span>
+              </div>
+              <span className="pr-countdown-clock">{formatHms(msUntilRefresh)}</span>
+            </div>
+          )}
 
           <div className="pr-summary-mistakes">
             <div className="pr-mistakes-label">
@@ -723,12 +921,12 @@ export default function PracticeRunnerClient({
             <div className="pr-sub-controls">
               <button
                 type="button"
-                onClick={handleRetryMistakes}
+                onClick={handleRetryAction}
                 className="pr-btn-primary"
               >
-                {sessionMistakes.some((m) => !m.result.isCorrect)
-                  ? "Retry Mistakes"
-                  : "Practise Again"}
+                {mistakeCount > 0
+                  ? `Retry Mistakes (${mistakeCount})`
+                  : "Retry Section (Practice Only)"}
               </button>
 
               {nextTeilHref && (
@@ -739,7 +937,7 @@ export default function PracticeRunnerClient({
             </div>
 
             <Link href={overviewHref} className="pr-btn-ghost">
-              &larr; Back to Overview
+              &larr; Back to {sectionMeta.germanTitle} Overview
             </Link>
           </div>
         </section>
