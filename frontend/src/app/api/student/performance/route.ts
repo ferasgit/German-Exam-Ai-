@@ -56,6 +56,10 @@ export async function GET(req: NextRequest) {
     const params = req.nextUrl.searchParams;
     const category = parseCategory(params.get("category"));
     const skillFilter = parseSkillFilter(params.get("skill"));
+    const boardParam = (params.get("board") || "all").toLowerCase();
+    const levelParam = (params.get("level") || "all").toUpperCase();
+    const resultParam = (params.get("result") || "all").toLowerCase();
+    const sortParam = (params.get("sort") || "newest").toLowerCase();
 
     await connectDB();
     // Ensure PracticeQuestion model is registered before populate
@@ -162,12 +166,29 @@ export async function GET(req: NextRequest) {
     }
     const currentStreak = Math.max(Number(student?.streak ?? 0), computedStreak);
 
-    const history =
+    let history =
       category === "practice"
         ? skillFilter === "all"
           ? normalizedAttempts
           : normalizedAttempts.filter((item) => item.skill === skillFilter)
         : [];
+
+    if (category === "practice") {
+      if (boardParam === "goethe" || boardParam === "telc") {
+        history = history.filter((item) => item.examBoard === boardParam);
+      }
+      if (["A1", "A2", "B1", "B2"].includes(levelParam)) {
+        history = history.filter((item) => item.level === levelParam);
+      }
+      if (resultParam === "mistakes") {
+        history = history.filter((item) => !item.isCorrect);
+      } else if (resultParam === "correct") {
+        history = history.filter((item) => item.isCorrect);
+      }
+      if (sortParam === "oldest") {
+        history = [...history].reverse();
+      }
+    }
 
     return NextResponse.json(
       {

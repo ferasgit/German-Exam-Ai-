@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type {
@@ -9,9 +9,23 @@ import type {
   PracticeSkill,
   PracticeTeil,
 } from "@/models/PracticeQuestion";
-
-type PerformanceCategory = "practice" | "activity" | "exam";
-type SkillFilter = "all" | PracticeSkill;
+import {
+  BOARD_FILTERS,
+  LEVEL_FILTERS,
+  RESULT_FILTERS,
+  SKILL_DISPLAY_LABEL,
+  SKILL_FILTERS,
+  SORT_OPTIONS,
+  filterAndSortAttempts,
+  formatAttemptAnswer,
+  formatPerformanceDate,
+  type BoardFilter,
+  type LevelFilter,
+  type PerformanceCategory,
+  type ResultFilter,
+  type SkillFilter,
+  type SortOrder,
+} from "@/lib/performanceFilters";
 
 interface SkillBreakdown {
   attempts: number;
@@ -55,58 +69,14 @@ interface PerformanceApiResponse {
   history: PerformanceHistoryItem[];
 }
 
-const SKILL_FILTERS: { id: SkillFilter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "lesen", label: "Lesen" },
-  { id: "hoeren", label: "Hören" },
-  { id: "schreiben", label: "Schreiben" },
-  { id: "sprechen", label: "Sprechen" },
-];
-
-const SKILL_DISPLAY_LABEL: Record<PracticeSkill, string> = {
-  lesen: "Lesen",
-  hoeren: "Hören",
-  schreiben: "Schreiben",
-  sprechen: "Sprechen",
-};
-
-function formatDateLabel(iso: string) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatUserAnswerPreview(ans: unknown): string | null {
-  if (ans === null || ans === undefined) return null;
-  if (typeof ans === "boolean") return ans ? "Richtig (True)" : "Falsch (False)";
-  if (typeof ans === "string") return ans;
-  if (typeof ans === "object" && !Array.isArray(ans)) {
-    const obj = ans as Record<string, unknown>;
-    if (typeof obj.text === "string" && obj.text.trim()) {
-      return obj.text.trim();
-    }
-    if (typeof obj.transcript === "string" && obj.transcript.trim()) {
-      return obj.transcript.trim();
-    }
-    const entries = Object.entries(obj)
-      .filter(([, v]) => typeof v === "string" && v.trim())
-      .map(([k, v]) => `${k}: ${String(v)}`);
-    if (entries.length > 0) return entries.join(" · ");
-  }
-  return null;
-}
-
 export default function StudentPerformancePage() {
   const router = useRouter();
   const [category, setCategory] = useState<PerformanceCategory>("practice");
   const [skillFilter, setSkillFilter] = useState<SkillFilter>("all");
+  const [boardFilter, setBoardFilter] = useState<BoardFilter>("all");
+  const [levelFilter, setLevelFilter] = useState<LevelFilter>("all");
+  const [resultFilter, setResultFilter] = useState<ResultFilter>("all");
+  const [sortOrder, setSortOrder] = useState<SortOrder>("newest");
   const [payload, setPayload] = useState<PerformanceApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -157,9 +127,32 @@ export default function StudentPerformancePage() {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   }
 
+  function resetToolbarFilters() {
+    setBoardFilter("all");
+    setLevelFilter("all");
+    setResultFilter("all");
+    setSortOrder("newest");
+  }
+
   const summary = payload?.summary;
   const counts = payload?.counts ?? { practice: 0, activity: 0, exam: 0 };
-  const history = payload?.history ?? [];
+
+  const displayedHistory = useMemo(() => {
+    const raw = payload?.history ?? [];
+    if (category !== "practice") return raw;
+    return filterAndSortAttempts(raw, {
+      board: boardFilter,
+      level: levelFilter,
+      result: resultFilter,
+      sort: sortOrder,
+    });
+  }, [payload?.history, category, boardFilter, levelFilter, resultFilter, sortOrder]);
+
+  const hasActiveToolbarFilter =
+    boardFilter !== "all" ||
+    levelFilter !== "all" ||
+    resultFilter !== "all" ||
+    sortOrder !== "newest";
 
   const sectionTitle =
     category === "practice"
@@ -297,9 +290,90 @@ export default function StudentPerformancePage() {
           <div className="st-meta-chip">
             <span>{summary?.currentStreak ?? 0}d Streak</span>
             <span>·</span>
-            <span>{history.length} Displayed</span>
+            <span>{displayedHistory.length} Displayed</span>
           </div>
         </div>
+
+        {/* Compact Filter & Sort Toolbar */}
+        {category === "practice" && (
+          <div className="st-perf-toolbar">
+            <div className="st-perf-filter-row">
+              <label className="st-perf-filter-group">
+                <span className="st-perf-filter-label">Board</span>
+                <select
+                  aria-label="Exam Board Filter"
+                  value={boardFilter}
+                  onChange={(e) => setBoardFilter(e.target.value as BoardFilter)}
+                  className="st-perf-select"
+                >
+                  {BOARD_FILTERS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="st-perf-filter-group">
+                <span className="st-perf-filter-label">Level</span>
+                <select
+                  aria-label="CEFR Level Filter"
+                  value={levelFilter}
+                  onChange={(e) => setLevelFilter(e.target.value as LevelFilter)}
+                  className="st-perf-select"
+                >
+                  {LEVEL_FILTERS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="st-perf-filter-group">
+                <span className="st-perf-filter-label">Result</span>
+                <select
+                  aria-label="Result Filter"
+                  value={resultFilter}
+                  onChange={(e) => setResultFilter(e.target.value as ResultFilter)}
+                  className="st-perf-select"
+                >
+                  {RESULT_FILTERS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="st-perf-filter-group">
+                <span className="st-perf-filter-label">Sort</span>
+                <select
+                  aria-label="Sort Order"
+                  value={sortOrder}
+                  onChange={(e) => setSortOrder(e.target.value as SortOrder)}
+                  className="st-perf-select"
+                >
+                  {SORT_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {hasActiveToolbarFilter && (
+              <button
+                type="button"
+                onClick={resetToolbarFilters}
+                className="st-perf-reset-btn"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        )}
 
         {error && (
           <div className="st-glass-card">
@@ -334,25 +408,38 @@ export default function StudentPerformancePage() {
               </Link>
             </div>
           </div>
-        ) : history.length === 0 ? (
+        ) : displayedHistory.length === 0 ? (
           <div className="st-glass-card">
             <div className="st-empty-state">
               <p style={{ margin: 0, color: "#e4e4e7", fontWeight: 600 }}>
-                {skillFilter === "all"
-                  ? "No practice attempts yet — Start a drill in Practice Hub"
-                  : `No ${SKILL_DISPLAY_LABEL[skillFilter]} attempts logged yet.`}
+                {(payload?.history?.length ?? 0) > 0 && hasActiveToolbarFilter
+                  ? "No attempts match the selected board, level, or result filters."
+                  : skillFilter === "all"
+                    ? "No practice attempts yet — Start a drill in Practice Hub"
+                    : `No ${SKILL_DISPLAY_LABEL[skillFilter]} attempts logged yet.`}
               </p>
-              <Link href="/students/practice" className="st-empty-cta">
-                Start a drill in Practice Hub &rarr;
-              </Link>
+              {(payload?.history?.length ?? 0) > 0 && hasActiveToolbarFilter ? (
+                <button
+                  type="button"
+                  onClick={resetToolbarFilters}
+                  className="st-empty-cta"
+                  style={{ border: "none", cursor: "pointer" }}
+                >
+                  Clear Filters
+                </button>
+              ) : (
+                <Link href="/students/practice" className="st-empty-cta">
+                  Start a drill in Practice Hub &rarr;
+                </Link>
+              )}
             </div>
           </div>
         ) : (
           <div className="st-perf-list">
-            {history.map((item) => {
+            {displayedHistory.map((item) => {
               const isExpanded = Boolean(expandedIds[item.id]);
               const retryHref = `/students/practice/${item.skill}/teil-${item.teil}?board=${item.examBoard}&level=${item.level}`;
-              const answerPreview = formatUserAnswerPreview(item.userAnswer);
+              const answerPreview = formatAttemptAnswer(item.userAnswer);
 
               return (
                 <article key={item.id} className="st-perf-item">
@@ -366,7 +453,7 @@ export default function StudentPerformancePage() {
                           {SKILL_DISPLAY_LABEL[item.skill]} · Teil {item.teil}
                         </span>
                         <span className="st-perf-date">
-                          {formatDateLabel(item.createdAt)}
+                          {formatPerformanceDate(item.createdAt)}
                         </span>
                       </div>
                       <h2 className="st-perf-title">{item.questionTitle}</h2>
