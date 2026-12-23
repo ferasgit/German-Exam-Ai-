@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { requireStudentSession } from "@/lib/studentAuth";
 import PracticeAttempt from "@/models/PracticeAttempt";
+import ActivityAttempt, { type IActivityMistake } from "@/models/ActivityAttempt";
 import PracticeQuestion, {
   type CefrLevel,
   type ExamBoard,
@@ -65,22 +66,26 @@ export async function GET(req: NextRequest) {
     // Ensure PracticeQuestion model is registered before populate
     void PracticeQuestion.modelName;
 
-    const [student, allPracticeAttempts, userActivities] = await Promise.all([
-      User.findById(session.userId)
-        .select("xp streak lastActiveAt")
-        .lean(),
-      PracticeAttempt.find({ studentId: session.userId })
-        .populate<{ questionId: PopulatedQuestion | null }>({
-          path: "questionId",
-          model: PracticeQuestion,
-          select: "title skill teil examBoard level explanation",
-        })
-        .sort({ createdAt: -1 })
-        .lean(),
-      UserActivity.find({ userId: session.userId })
-        .select("xpEarned createdAt")
-        .lean(),
-    ]);
+    const [student, allPracticeAttempts, allActivityAttempts, userActivities] =
+      await Promise.all([
+        User.findById(session.userId)
+          .select("xp streak lastActiveAt")
+          .lean(),
+        PracticeAttempt.find({ studentId: session.userId })
+          .populate<{ questionId: PopulatedQuestion | null }>({
+            path: "questionId",
+            model: PracticeQuestion,
+            select: "title skill teil examBoard level explanation",
+          })
+          .sort({ createdAt: -1 })
+          .lean(),
+        ActivityAttempt.find({ studentId: session.userId })
+          .sort({ createdAt: -1 })
+          .lean(),
+        UserActivity.find({ userId: session.userId })
+          .select("xpEarned createdAt")
+          .lean(),
+      ]);
 
     // Compute per-skill breakdown and summary KPIs across all practice attempts
     const perSkill: Record<
@@ -151,6 +156,9 @@ export async function GET(req: NextRequest) {
       ...allPracticeAttempts
         .filter((a) => a.createdAt)
         .map((a) => new Date(a.createdAt).toISOString().slice(0, 10)),
+      ...allActivityAttempts
+        .filter((a) => a.createdAt)
+        .map((a) => new Date(a.createdAt).toISOString().slice(0, 10)),
       ...userActivities
         .filter((a) => a.createdAt)
         .map((a) => new Date(a.createdAt).toISOString().slice(0, 10)),
@@ -190,17 +198,55 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    const activityHistory = allActivityAttempts.map((att) => {
+      const mistakes: IActivityMistake[] = Array.isArray(att.mistakes)
+        ? att.mistakes
+        : [];
+      return {
+        id: String(att._id),
+        createdAt: att.createdAt ? new Date(att.createdAt).toISOString() : "",
+        activityType: att.activityType,
+        title:
+          att.activityType === "grammar_sprint"
+            ? "Grammar Sprint"
+            : "Pair Match",
+        weekKey: att.weekKey,
+        score: Number(att.score || 0),
+        totalQuestions: Number(att.totalQuestions || 0),
+        accuracy: Number(att.accuracy || 0),
+        bestStreak: Number(att.bestStreak || 0),
+        xpAwarded: Number(att.xpAwarded || 0),
+        isReplay: Boolean(att.isReplay),
+        mistakes,
+      };
+    });
+
+    const activityTotalSessions = activityHistory.length;
+    const activityAverageAccuracy =
+      activityTotalSessions > 0
+        ? Math.round(
+            activityHistory.reduce((sum, a) => sum + a.accuracy, 0) /
+              activityTotalSessions
+          )
+        : 0;
+    const activityTotalMistakes = activityHistory.reduce(
+      (sum, a) => sum + a.mistakes.length,
+      0
+    );
+    const activityTotalXp = activityHistory.reduce(
+      (sum, a) => sum + a.xpAwarded,
+      0
+    );
+
     return NextResponse.json(
       {
         category,
         skill: skillFilter,
-        wired: category === "practice",
+        wired: category === "practice" || category === "activity",
         placeholderMessage:
-          category === "activity"
-            ? "Activity attempts (Dictionary, Flashcards, Article Sprint) will sync here soon."
-            : category === "exam"
-              ? "Full Exam Simulator session logs will sync here soon."
-              : null,
+          category === "exam"
+            ? "Full Exam Simulator session logs will sync here soon."
+            : null,
         summary: {
           totalAttempts,
           overallAccuracy,
@@ -209,12 +255,19 @@ export async function GET(req: NextRequest) {
           totalMistakes,
           perSkill,
         },
+        activitySummary: {
+          totalSessions: activityTotalSessions,
+          averageAccuracy: activityAverageAccuracy,
+          totalMistakes: activityTotalMistakes,
+          totalXpEarned: activityTotalXp,
+        },
         counts: {
           practice: totalAttempts,
-          activity: 0,
+          activity: activityTotalSessions,
           exam: 0,
         },
         history,
+        activityHistory,
       },
       { headers: { "Cache-Control": "no-store" } }
     );

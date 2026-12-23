@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "practice:gen": "tsx scripts/generatePracticeQuestions.ts"
+    "practice:gen": "tsx scripts/generatePracticeQuestions.ts",
+    "grammar:gen": "tsx scripts/generateGrammarQuestions.ts"
   },
   "dependencies": {
     "@11labs/client": "^0.2.0",

@@ -55,6 +55,30 @@ interface PracticeAttemptItem {
   isRetry: boolean;
 }
 
+interface ActivityMistakeItem {
+  questionId: string;
+  sentence: string;
+  userAnswer: string;
+  correctAnswer: string;
+  translation: string;
+  topic: string;
+}
+
+interface ActivityAttemptItem {
+  id: string;
+  createdAt: string;
+  activityType: "grammar_sprint" | "pair_match";
+  title: string;
+  weekKey: string;
+  score: number;
+  totalQuestions: number;
+  accuracy: number;
+  bestStreak: number;
+  xpAwarded: number;
+  isReplay: boolean;
+  mistakes: ActivityMistakeItem[];
+}
+
 type StudentDetailResponse = {
   student: {
     _id: string;
@@ -82,12 +106,19 @@ type StudentDetailResponse = {
     streak: number;
     skillBreakdown: Record<PracticeSkill, SkillBreakdown>;
   };
+  activitySummary?: {
+    totalSessions: number;
+    averageAccuracy: number;
+    totalMistakes: number;
+    totalXpEarned: number;
+  };
   counts: {
     practice: number;
     activity: number;
     exam: number;
   };
   practiceAttempts: PracticeAttemptItem[];
+  activityAttempts: ActivityAttemptItem[];
   practiceActivities: {
     _id: string;
     title: string;
@@ -193,7 +224,8 @@ export default function ExaminerStudentDetailPage() {
     category === "practice"
       ? filteredAttempts.length
       : category === "activity"
-        ? (data?.practiceActivities.length ?? 0)
+        ? (data?.activityAttempts?.length ?? 0) +
+          (data?.practiceActivities?.length ?? 0)
         : (data?.examResults.length ?? 0);
 
   const sectionTitle =
@@ -414,19 +446,27 @@ export default function ExaminerStudentDetailPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
                   <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/[0.07]">
                     <div className="text-[11px] uppercase tracking-wider text-zinc-400">
-                      Overall Accuracy
+                      {category === "activity"
+                        ? "Avg Activity Accuracy"
+                        : "Overall Accuracy"}
                     </div>
                     <div className="text-2xl font-mono font-semibold text-emerald-400 mt-1.5">
-                      {data.summary.overallAccuracy}%
+                      {category === "activity"
+                        ? `${data.activitySummary?.averageAccuracy ?? 0}%`
+                        : `${data.summary.overallAccuracy}%`}
                     </div>
                   </div>
 
                   <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/[0.07]">
                     <div className="text-[11px] uppercase tracking-wider text-zinc-400">
-                      Completed Drills
+                      {category === "activity"
+                        ? "Completed Sprints"
+                        : "Completed Drills"}
                     </div>
                     <div className="text-2xl font-mono font-semibold text-white mt-1.5">
-                      {data.summary.completedDrills}
+                      {category === "activity"
+                        ? data.activitySummary?.totalSessions ?? 0
+                        : data.summary.completedDrills}
                     </div>
                   </div>
 
@@ -435,7 +475,9 @@ export default function ExaminerStudentDetailPage() {
                       Mistake Count
                     </div>
                     <div className="text-2xl font-mono font-semibold text-white mt-1.5">
-                      {data.summary.mistakeCount}
+                      {category === "activity"
+                        ? data.activitySummary?.totalMistakes ?? 0
+                        : data.summary.mistakeCount}
                     </div>
                   </div>
 
@@ -444,7 +486,12 @@ export default function ExaminerStudentDetailPage() {
                       XP Earned
                     </div>
                     <div className="text-2xl font-mono font-semibold text-emerald-400 mt-1.5">
-                      +{data.summary.totalXpEarned.toLocaleString()} XP
+                      +
+                      {(category === "activity"
+                        ? data.activitySummary?.totalXpEarned ?? 0
+                        : data.summary.totalXpEarned
+                      ).toLocaleString()}{" "}
+                      XP
                     </div>
                   </div>
                 </div>
@@ -758,12 +805,118 @@ export default function ExaminerStudentDetailPage() {
                     </div>
                   )
                 ) : category === "activity" ? (
+                  (data.activityAttempts?.length ?? 0) === 0 &&
                   data.practiceActivities.length === 0 ? (
                     <div className="p-8 rounded-2xl bg-white/[0.03] border border-dashed border-white/[0.09] text-center text-xs text-zinc-500">
                       No activity sessions recorded yet
                     </div>
                   ) : (
-                    <div className="space-y-2.5">
+                    <div className="space-y-3.5">
+                      {(data.activityAttempts ?? []).map((item) => {
+                        const isExpanded = Boolean(expandedIds[item.id]);
+                        return (
+                          <article
+                            key={item.id}
+                            className="p-5 rounded-2xl bg-white/[0.03] border border-white/[0.07] hover:border-emerald-500/35 transition space-y-3.5"
+                          >
+                            <div className="flex items-start justify-between gap-4 flex-wrap">
+                              <div>
+                                <div className="flex items-center gap-2 flex-wrap mb-1.5">
+                                  <span className="px-2 py-0.5 rounded-md text-[10.5px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                    {item.title}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-white/[0.05] text-zinc-300 border border-white/[0.08]">
+                                    {item.weekKey}
+                                  </span>
+                                  {item.isReplay && (
+                                    <span className="px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/25">
+                                      Replay
+                                    </span>
+                                  )}
+                                  <span className="text-[11px] font-mono text-zinc-500">
+                                    {formatPerformanceDate(item.createdAt)}
+                                  </span>
+                                </div>
+                                <h3 className="text-base font-semibold text-white">
+                                  {item.score}/{item.totalQuestions} Correct · Best Streak {item.bestStreak}
+                                </h3>
+                              </div>
+
+                              <div className="text-right shrink-0">
+                                <div className="mb-1.5">
+                                  {item.accuracy >= 70 ? (
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/12 border border-emerald-500/30 text-emerald-300">
+                                      ✓ Strong Sprint
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/12 border border-rose-500/30 text-rose-300">
+                                      ✕ Needs Review
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-base font-mono font-bold text-emerald-400">
+                                  {item.accuracy}%
+                                </div>
+                                <div className="text-[11px] font-mono text-zinc-400">
+                                  {item.isReplay ? "+0 XP (Replay)" : `+${item.xpAwarded} XP`}
+                                </div>
+                              </div>
+                            </div>
+
+                            {isExpanded && (
+                              <div className="pt-3.5 border-t border-white/[0.07] space-y-2.5 text-xs">
+                                {item.mistakes.length > 0 ? (
+                                  <div className="space-y-2">
+                                    <div className="text-[10.5px] font-bold uppercase tracking-wider text-rose-300">
+                                      Logged Mistakes ({item.mistakes.length})
+                                    </div>
+                                    {item.mistakes.map((m, idx) => (
+                                      <div
+                                        key={`${m.questionId}-${idx}`}
+                                        className="p-3 rounded-xl bg-black/45 border border-white/[0.06] space-y-1"
+                                      >
+                                        <div className="text-white font-semibold">
+                                          {m.sentence}
+                                        </div>
+                                        <div className="flex flex-wrap gap-3">
+                                          <span className="text-rose-300">
+                                            Student: {m.userAnswer}
+                                          </span>
+                                          <span className="text-emerald-300 font-semibold">
+                                            Correct: {m.correctAnswer}
+                                          </span>
+                                        </div>
+                                        <div className="text-zinc-400">
+                                          {m.topic} · {m.translation}
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-[11.5px] font-semibold">
+                                    ✓ Perfect run — no mistakes logged
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            <div className="pt-2.5 border-t border-white/[0.07] flex items-center justify-between">
+                              <button
+                                type="button"
+                                onClick={() => toggleExpanded(item.id)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/50 border border-white/[0.09] text-xs font-semibold text-zinc-300 hover:text-emerald-300 hover:border-emerald-500/35 transition"
+                              >
+                                {isExpanded
+                                  ? "Hide Mistakes ▲"
+                                  : item.mistakes.length > 0
+                                    ? `View Mistakes (${item.mistakes.length}) ▼`
+                                    : "View Details ▼"}
+                              </button>
+                            </div>
+                          </article>
+                        );
+                      })}
+
                       {data.practiceActivities.map((act) => (
                         <div
                           key={act._id}

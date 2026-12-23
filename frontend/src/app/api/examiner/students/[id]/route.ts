@@ -7,6 +7,7 @@ import User from "@/models/User";
 import Batch from "@/models/Batch";
 import UserActivity from "@/models/UserActivity";
 import PracticeAttempt from "@/models/PracticeAttempt";
+import ActivityAttempt, { type IActivityMistake } from "@/models/ActivityAttempt";
 import PracticeQuestion, {
   type CefrLevel,
   type ExamBoard,
@@ -182,30 +183,42 @@ export async function GET(
     void PracticeQuestion.modelName;
 
     const allStudentIds = allStudents.map((s) => s._id);
-    const [allActivities, practiceXpAgg, studentPracticeAttempts] =
-      await Promise.all([
-        UserActivity.find({
-          $or: [
-            { userId: { $in: allStudentIds } },
-            { studentId: { $in: allStudentIds } },
-          ],
+    const [
+      allActivities,
+      practiceXpAgg,
+      activityXpAgg,
+      studentPracticeAttempts,
+      studentActivityAttempts,
+    ] = await Promise.all([
+      UserActivity.find({
+        $or: [
+          { userId: { $in: allStudentIds } },
+          { studentId: { $in: allStudentIds } },
+        ],
+      })
+        .sort({ createdAt: -1 })
+        .lean() as Promise<LeanActivityDoc[]>,
+      PracticeAttempt.aggregate([
+        { $match: { studentId: { $in: allStudentIds } } },
+        { $group: { _id: "$studentId", xp: { $sum: "$xpEarned" } } },
+      ]) as Promise<{ _id: unknown; xp: number }[]>,
+      ActivityAttempt.aggregate([
+        { $match: { studentId: { $in: allStudentIds } } },
+        { $group: { _id: "$studentId", xp: { $sum: "$xpAwarded" } } },
+      ]) as Promise<{ _id: unknown; xp: number }[]>,
+      PracticeAttempt.find({ studentId: student._id })
+        .populate<{ questionId: PopulatedPracticeQuestion | null }>({
+          path: "questionId",
+          model: PracticeQuestion,
+          select:
+            "title instruction passage audioText options correctAnswer explanation skill teil examBoard level",
         })
-          .sort({ createdAt: -1 })
-          .lean() as Promise<LeanActivityDoc[]>,
-        PracticeAttempt.aggregate([
-          { $match: { studentId: { $in: allStudentIds } } },
-          { $group: { _id: "$studentId", xp: { $sum: "$xpEarned" } } },
-        ]) as Promise<{ _id: unknown; xp: number }[]>,
-        PracticeAttempt.find({ studentId: student._id })
-          .populate<{ questionId: PopulatedPracticeQuestion | null }>({
-            path: "questionId",
-            model: PracticeQuestion,
-            select:
-              "title instruction passage audioText options correctAnswer explanation skill teil examBoard level",
-          })
-          .sort({ createdAt: -1 })
-          .lean(),
-      ]);
+        .sort({ createdAt: -1 })
+        .lean(),
+      ActivityAttempt.find({ studentId: student._id })
+        .sort({ createdAt: -1 })
+        .lean(),
+    ]);
 
     const xpByUser = new Map<string, number>();
     for (const act of allActivities) {
@@ -221,10 +234,20 @@ export async function GET(
       }
     }
 
+    const activityXpByUser = new Map<string, number>();
+    for (const row of activityXpAgg) {
+      if (row?._id) {
+        activityXpByUser.set(String(row._id), Number(row.xp || 0));
+      }
+    }
+
     const rankedAll = allStudents
       .map((s) => {
         const sid = String(s._id);
-        const derivedXp = (xpByUser.get(sid) || 0) + (practiceXpByUser.get(sid) || 0);
+        const derivedXp =
+          (xpByUser.get(sid) || 0) +
+          (practiceXpByUser.get(sid) || 0) +
+          (activityXpByUser.get(sid) || 0);
         return {
           _id: sid,
           name: s.name || "",
@@ -354,9 +377,40 @@ export async function GET(
         ? Math.round((totalCorrect / completedDrills) * 100)
         : 0;
 
-    // Consistent streak computation across PracticeAttempt & UserActivity
+    const activityAttempts = studentActivityAttempts.map((att) => {
+      const mistakes: IActivityMistake[] = Array.isArray(att.mistakes)
+        ? att.mistakes
+        : [];
+      return {
+        id: String(att._id),
+        createdAt: att.createdAt ? new Date(att.createdAt).toISOString() : "",
+        activityType: att.activityType,
+        title:
+          att.activityType === "grammar_sprint"
+            ? "Grammar Sprint"
+            : "Pair Match",
+        weekKey: att.weekKey,
+        score: Number(att.score || 0),
+        totalQuestions: Number(att.totalQuestions || 0),
+        accuracy: Number(att.accuracy || 0),
+        bestStreak: Number(att.bestStreak || 0),
+        xpAwarded: Number(att.xpAwarded || 0),
+        isReplay: Boolean(att.isReplay),
+        mistakes,
+      };
+    });
+
+    const activityTotalXp = activityAttempts.reduce(
+      (sum, a) => sum + a.xpAwarded,
+      0
+    );
+
+    // Consistent streak computation across PracticeAttempt, ActivityAttempt & UserActivity
     const activityDays = new Set([
       ...studentPracticeAttempts
+        .filter((a) => a.createdAt)
+        .map((a) => new Date(a.createdAt).toISOString().slice(0, 10)),
+      ...studentActivityAttempts
         .filter((a) => a.createdAt)
         .map((a) => new Date(a.createdAt).toISOString().slice(0, 10)),
       ...myActivities
@@ -376,7 +430,8 @@ export async function GET(
     }
     const streak = Math.max(Number(student.streak ?? 0), computedStreak);
 
-    const derivedTotalXp = (xpByUser.get(id) || 0) + totalPracticeXp;
+    const derivedTotalXp =
+      (xpByUser.get(id) || 0) + totalPracticeXp + activityTotalXp;
     const studentXp = Math.max(Number(student.xp ?? 0), derivedTotalXp);
 
     return NextResponse.json(
@@ -408,12 +463,28 @@ export async function GET(
           streak,
           skillBreakdown,
         },
+        activitySummary: {
+          totalSessions: activityAttempts.length,
+          averageAccuracy:
+            activityAttempts.length > 0
+              ? Math.round(
+                  activityAttempts.reduce((sum, a) => sum + a.accuracy, 0) /
+                    activityAttempts.length
+                )
+              : 0,
+          totalMistakes: activityAttempts.reduce(
+            (sum, a) => sum + a.mistakes.length,
+            0
+          ),
+          totalXpEarned: activityTotalXp,
+        },
         counts: {
           practice: completedDrills,
-          activity: practiceActivities.length,
+          activity: activityAttempts.length + practiceActivities.length,
           exam: examResults.length,
         },
         practiceAttempts,
+        activityAttempts,
         practiceActivities,
         examResults,
       },
@@ -470,6 +541,7 @@ export async function DELETE(
         $or: [{ userId: student._id }, { studentId: student._id }],
       }),
       PracticeAttempt.deleteMany({ studentId: student._id }),
+      ActivityAttempt.deleteMany({ studentId: student._id }),
       User.deleteOne({ _id: student._id }),
     ]);
 

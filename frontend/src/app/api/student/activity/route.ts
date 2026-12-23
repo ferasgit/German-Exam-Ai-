@@ -6,6 +6,7 @@ import Batch from "@/models/Batch";
 import Institute from "@/models/Institute";
 import UserActivity from "@/models/UserActivity";
 import PracticeAttempt from "@/models/PracticeAttempt";
+import ActivityAttempt from "@/models/ActivityAttempt";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
 
 async function requireStudent() {
@@ -29,18 +30,22 @@ export async function GET() {
 
     await connectDB();
 
-    const [studentDoc, activities, practiceAttempts] = await Promise.all([
-      User.findById(session.userId)
-        .select("name email targetLevel instituteId batchId status xp streak lastActiveAt")
-        .lean(),
-      UserActivity.find({ userId: session.userId })
-        .sort({ createdAt: -1 })
-        .limit(20)
-        .lean(),
-      PracticeAttempt.find({ studentId: session.userId })
-        .select("xpEarned createdAt")
-        .lean(),
-    ]);
+    const [studentDoc, activities, practiceAttempts, activityAttempts] =
+      await Promise.all([
+        User.findById(session.userId)
+          .select("name email targetLevel instituteId batchId status xp streak lastActiveAt")
+          .lean(),
+        UserActivity.find({ userId: session.userId })
+          .sort({ createdAt: -1 })
+          .limit(20)
+          .lean(),
+        PracticeAttempt.find({ studentId: session.userId })
+          .select("xpEarned createdAt")
+          .lean(),
+        ActivityAttempt.find({ studentId: session.userId })
+          .select("xpAwarded createdAt")
+          .lean(),
+      ]);
 
     if (!studentDoc) {
       return NextResponse.json({ error: "Student not found." }, { status: 404 });
@@ -73,6 +78,9 @@ export async function GET() {
       ...practiceAttempts
         .filter((p) => p.createdAt)
         .map((p) => new Date(p.createdAt).toISOString().slice(0, 10)),
+      ...activityAttempts
+        .filter((a) => a.createdAt)
+        .map((a) => new Date(a.createdAt).toISOString().slice(0, 10)),
     ]);
     let computedStreak = 0;
     const cursor = new Date();
@@ -96,7 +104,8 @@ export async function GET() {
           ),
         0
       ) +
-      practiceAttempts.reduce((sum, p) => sum + Number(p.xpEarned ?? 0), 0);
+      practiceAttempts.reduce((sum, p) => sum + Number(p.xpEarned ?? 0), 0) +
+      activityAttempts.reduce((sum, a) => sum + Number(a.xpAwarded ?? 0), 0);
 
     let totalXp = Math.max(Number(student.xp ?? 0), ownActivityXp);
     const streak = Math.max(Number(student.streak ?? 0), computedStreak);
@@ -133,14 +142,18 @@ export async function GET() {
       ]);
 
       const instStudentIds = instStudents.map((s) => s._id);
-      const [instActivities, instPracticeAttempts] = await Promise.all([
-        UserActivity.find({ userId: { $in: instStudentIds } })
-          .select("userId xpEarned")
-          .lean(),
-        PracticeAttempt.find({ studentId: { $in: instStudentIds } })
-          .select("studentId xpEarned")
-          .lean(),
-      ]);
+      const [instActivities, instPracticeAttempts, instActivityAttempts] =
+        await Promise.all([
+          UserActivity.find({ userId: { $in: instStudentIds } })
+            .select("userId xpEarned")
+            .lean(),
+          PracticeAttempt.find({ studentId: { $in: instStudentIds } })
+            .select("studentId xpEarned")
+            .lean(),
+          ActivityAttempt.find({ studentId: { $in: instStudentIds } })
+            .select("studentId xpAwarded")
+            .lean(),
+        ]);
 
       const xpByUser = new Map<string, number>();
       for (const act of instActivities) {
@@ -157,6 +170,11 @@ export async function GET() {
         const uid = String(pat.studentId || "");
         if (!uid) continue;
         xpByUser.set(uid, (xpByUser.get(uid) || 0) + Number(pat.xpEarned ?? 0));
+      }
+      for (const aat of instActivityAttempts) {
+        const uid = String(aat.studentId || "");
+        if (!uid) continue;
+        xpByUser.set(uid, (xpByUser.get(uid) || 0) + Number(aat.xpAwarded ?? 0));
       }
 
       const batchNameById = new Map<string, string>(

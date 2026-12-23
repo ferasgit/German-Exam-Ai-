@@ -59,14 +59,47 @@ interface PerformanceHistoryItem {
   mistakes: string[];
 }
 
+interface ActivityMistakeItem {
+  questionId: string;
+  sentence: string;
+  userAnswer: string;
+  correctAnswer: string;
+  translation: string;
+  topic: string;
+}
+
+interface ActivityHistoryItem {
+  id: string;
+  createdAt: string;
+  activityType: "grammar_sprint" | "pair_match";
+  title: string;
+  weekKey: string;
+  score: number;
+  totalQuestions: number;
+  accuracy: number;
+  bestStreak: number;
+  xpAwarded: number;
+  isReplay: boolean;
+  mistakes: ActivityMistakeItem[];
+}
+
+interface ActivitySummary {
+  totalSessions: number;
+  averageAccuracy: number;
+  totalMistakes: number;
+  totalXpEarned: number;
+}
+
 interface PerformanceApiResponse {
   category: PerformanceCategory;
   skill: SkillFilter;
   wired: boolean;
   placeholderMessage: string | null;
   summary: PerformanceSummary;
+  activitySummary?: ActivitySummary;
   counts: Record<PerformanceCategory, number>;
   history: PerformanceHistoryItem[];
+  activityHistory?: ActivityHistoryItem[];
 }
 
 export default function StudentPerformancePage() {
@@ -135,6 +168,8 @@ export default function StudentPerformancePage() {
   }
 
   const summary = payload?.summary;
+  const activitySummary = payload?.activitySummary;
+  const activityHistory = payload?.activityHistory ?? [];
   const counts = payload?.counts ?? { practice: 0, activity: 0, exam: 0 };
 
   const displayedHistory = useMemo(() => {
@@ -147,6 +182,13 @@ export default function StudentPerformancePage() {
       sort: sortOrder,
     });
   }, [payload?.history, category, boardFilter, levelFilter, resultFilter, sortOrder]);
+
+  const displayedCount =
+    category === "practice"
+      ? displayedHistory.length
+      : category === "activity"
+        ? activityHistory.length
+        : 0;
 
   const hasActiveToolbarFilter =
     boardFilter !== "all" ||
@@ -250,23 +292,39 @@ export default function StudentPerformancePage() {
         {/* Top Summary KPI Strip */}
         <div className="st-kpi-grid">
           <div className="st-kpi-box">
-            <p className="st-kpi-label">Overall Accuracy</p>
+            <p className="st-kpi-label">
+              {category === "activity" ? "Avg Activity Accuracy" : "Overall Accuracy"}
+            </p>
             <p className="st-kpi-val gold">
-              {loading && !summary ? "—" : `${summary?.overallAccuracy ?? 0}%`}
+              {loading && !summary
+                ? "—"
+                : category === "activity"
+                  ? `${activitySummary?.averageAccuracy ?? 0}%`
+                  : `${summary?.overallAccuracy ?? 0}%`}
             </p>
           </div>
 
           <div className="st-kpi-box">
-            <p className="st-kpi-label">Completed Drills</p>
+            <p className="st-kpi-label">
+              {category === "activity" ? "Completed Sprints" : "Completed Drills"}
+            </p>
             <p className="st-kpi-val">
-              {loading && !summary ? "—" : summary?.totalAttempts ?? 0}
+              {loading && !summary
+                ? "—"
+                : category === "activity"
+                  ? activitySummary?.totalSessions ?? 0
+                  : summary?.totalAttempts ?? 0}
             </p>
           </div>
 
           <div className="st-kpi-box">
             <p className="st-kpi-label">Mistake Count</p>
             <p className="st-kpi-val">
-              {loading && !summary ? "—" : summary?.totalMistakes ?? 0}
+              {loading && !summary
+                ? "—"
+                : category === "activity"
+                  ? activitySummary?.totalMistakes ?? 0
+                  : summary?.totalMistakes ?? 0}
             </p>
           </div>
 
@@ -275,7 +333,9 @@ export default function StudentPerformancePage() {
             <p className="st-kpi-val gold">
               {loading && !summary
                 ? "—"
-                : `+${(summary?.totalXpEarned ?? 0).toLocaleString()} XP`}
+                : category === "activity"
+                  ? `+${(activitySummary?.totalXpEarned ?? 0).toLocaleString()} XP`
+                  : `+${(summary?.totalXpEarned ?? 0).toLocaleString()} XP`}
             </p>
           </div>
         </div>
@@ -290,7 +350,7 @@ export default function StudentPerformancePage() {
           <div className="st-meta-chip">
             <span>{summary?.currentStreak ?? 0}d Streak</span>
             <span>·</span>
-            <span>{displayedHistory.length} Displayed</span>
+            <span>{displayedCount} Displayed</span>
           </div>
         </div>
 
@@ -387,27 +447,122 @@ export default function StudentPerformancePage() {
             <div className="st-perf-skeleton" />
             <div className="st-perf-skeleton" />
           </div>
-        ) : category !== "practice" ? (
+        ) : category === "exam" ? (
           <div className="st-glass-card">
             <div className="st-empty-state">
               <p style={{ margin: 0, color: "#e4e4e7", fontWeight: 600 }}>
                 {payload?.placeholderMessage ||
                   "History for this module is not synced yet."}
               </p>
-              <Link
-                href={
-                  category === "activity"
-                    ? "/students/Activity"
-                    : "/exam/Mode"
-                }
-                className="st-empty-cta"
-              >
-                {category === "activity"
-                  ? "Open Activity Space →"
-                  : "Open Exam Simulator →"}
+              <Link href="/exam/Mode" className="st-empty-cta">
+                Open Exam Simulator &rarr;
               </Link>
             </div>
           </div>
+        ) : category === "activity" ? (
+          activityHistory.length === 0 ? (
+            <div className="st-glass-card">
+              <div className="st-empty-state">
+                <p style={{ margin: 0, color: "#e4e4e7", fontWeight: 600 }}>
+                  No Activity attempts logged yet — Play Weekly Grammar Sprint in Activity Space
+                </p>
+                <Link href="/students/Activity" className="st-empty-cta">
+                  Open Activity Space &rarr;
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="st-perf-list">
+              {activityHistory.map((item) => {
+                const isExpanded = Boolean(expandedIds[item.id]);
+                return (
+                  <article key={item.id} className="st-perf-item">
+                    <div className="st-perf-item-head">
+                      <div>
+                        <div className="st-perf-badges">
+                          <span className="st-card-badge">{item.title}</span>
+                          <span className="st-section-tag">{item.weekKey}</span>
+                          {item.isReplay && (
+                            <span className="st-section-tag">Replay</span>
+                          )}
+                          <span className="st-perf-date">
+                            {formatPerformanceDate(item.createdAt)}
+                          </span>
+                        </div>
+                        <h2 className="st-perf-title">
+                          {item.score}/{item.totalQuestions} Correct · Best Streak {item.bestStreak}
+                        </h2>
+                      </div>
+
+                      <div className="st-perf-score-wrap">
+                        <div style={{ marginBottom: 6 }}>
+                          {item.accuracy >= 70 ? (
+                            <span className="st-clean-pill">✓ Strong Sprint</span>
+                          ) : (
+                            <span className="st-review-pill">✕ Needs Review</span>
+                          )}
+                        </div>
+                        <div className="st-perf-score">{item.accuracy}%</div>
+                        <div className="st-perf-result">
+                          {item.isReplay ? "+0 XP (Replay)" : `+${item.xpAwarded} XP`}
+                        </div>
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="st-mistakes-list">
+                        {item.mistakes.length > 0 ? (
+                          <>
+                            <div className="st-mistakes-label">
+                              Logged Mistakes ({item.mistakes.length})
+                            </div>
+                            {item.mistakes.map((m, idx) => (
+                              <div key={`${m.questionId}-${idx}`} className="st-mistake-row">
+                                <div style={{ color: "#f4f4f5", fontWeight: 600 }}>
+                                  {m.sentence}
+                                </div>
+                                <div className="st-mistake-wrong">
+                                  You: {m.userAnswer}
+                                </div>
+                                <div className="st-mistake-fix">
+                                  Correct: {m.correctAnswer}
+                                </div>
+                                <div className="st-mistake-note">
+                                  {m.topic} · {m.translation}
+                                </div>
+                              </div>
+                            ))}
+                          </>
+                        ) : (
+                          <div className="st-clean-pill">
+                            ✓ Perfect run — no mistakes logged
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="st-perf-item-actions">
+                      <button
+                        type="button"
+                        onClick={() => toggleExpanded(item.id)}
+                        className="st-details-btn"
+                      >
+                        {isExpanded
+                          ? "Hide Mistakes ▲"
+                          : item.mistakes.length > 0
+                            ? `View Mistakes (${item.mistakes.length}) ▼`
+                            : "View Details ▼"}
+                      </button>
+
+                      <Link href="/students/Activity" className="st-retry-link">
+                        Open Activity Space &rarr;
+                      </Link>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )
         ) : displayedHistory.length === 0 ? (
           <div className="st-glass-card">
             <div className="st-empty-state">
