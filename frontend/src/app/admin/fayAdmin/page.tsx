@@ -148,6 +148,7 @@ export default function FayAdminConsole() {
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login/fayAdmin");
+    router.refresh();
   }
 
   return (

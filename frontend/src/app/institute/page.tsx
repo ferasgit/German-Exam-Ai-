@@ -138,6 +138,7 @@ export default function InstitutePortalPage() {
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login/institute");
+    router.refresh();
   }
 
   const initials = (data?.institute.name || "IP")

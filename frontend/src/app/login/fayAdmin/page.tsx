@@ -41,45 +41,41 @@ export default function FayAdminLoginPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#07080a] text-white flex items-center justify-center p-6">
-      <div className="w-full max-w-md">
+    <main className="min-h-screen bg-[#07080b] text-zinc-100 flex items-center justify-center p-6 relative overflow-hidden">
+      <div className="pointer-events-none fixed -top-36 left-1/2 -translate-x-1/2 w-[560px] h-[300px] rounded-full bg-[#e04845]/10 blur-[130px]" />
+
+      <div className="w-full max-w-[400px] relative z-10">
         <Link
           href="/role"
-          className="inline-flex items-center text-sm text-zinc-400 hover:text-white transition mb-8"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-white transition mb-6"
         >
-          &larr; Back to Portal Selection
+          <span>&larr;</span>
+          <span>Back</span>
         </Link>
 
-        <div className="rounded-2xl border border-white/10 bg-[#0d1015] p-8 shadow-2xl">
+        <div className="relative rounded-2xl border border-white/[0.08] bg-[#0c0e14]/90 backdrop-blur-xl p-8 shadow-[0_24px_80px_rgba(0,0,0,0.7)] overflow-hidden">
+          <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#e04845]/55 to-transparent" />
+
           {/* Header */}
-          <div className="flex items-center gap-3 mb-6">
-            <div className="h-11 w-11 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center font-bold text-emerald-400">
+          <div className="flex items-center gap-3.5 mb-7">
+            <div className="h-10 w-10 shrink-0 rounded-xl bg-[rgba(224,72,69,0.12)] border border-[#e04845]/30 flex items-center justify-center font-semibold text-sm tracking-tight text-[#e04845]">
               FD
             </div>
-            <div>
-              <span className="text-[11px] uppercase tracking-widest text-emerald-400 font-semibold">
-                fay.dev Internal
-              </span>
-              <h1 className="text-xl font-bold tracking-tight">
-                Developer &amp; Super Admin
-              </h1>
-            </div>
+            <h1 className="text-xl font-semibold tracking-tight text-white">
+              Admin Sign In
+            </h1>
           </div>
 
-          <p className="text-sm text-zinc-400 mb-6">
-            Restricted access. Only authorized <span className="text-zinc-200 font-medium">fay.dev developers</span> and platform super admins can sign in here.
-          </p>
-
           {error && (
-            <div className="mb-5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+            <div className="mb-5 rounded-xl border border-[#e04845]/35 bg-[rgba(224,72,69,0.1)] px-3.5 py-2.5 text-xs font-medium text-red-300">
               {error}
             </div>
           )}
 
           <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-                Developer Email
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-zinc-400">
+                Email
               </label>
               <input
                 type="email"
@@ -87,12 +83,12 @@ export default function FayAdminLoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="dev@faydev.hq"
-                className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500/60 transition"
+                className="w-full h-11 rounded-xl border border-white/[0.08] bg-[#07080b]/90 px-3.5 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-[#e04845]/75 focus:ring-2 focus:ring-[#e04845]/20 transition"
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-zinc-400 mb-1.5">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-zinc-400">
                 Password
               </label>
               <div className="relative">
@@ -102,12 +98,12 @@ export default function FayAdminLoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 pr-16 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500/60 transition"
+                  className="w-full h-11 rounded-xl border border-white/[0.08] bg-[#07080b]/90 pl-3.5 pr-16 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-[#e04845]/75 focus:ring-2 focus:ring-[#e04845]/20 transition"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-zinc-400 hover:text-white"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-medium text-zinc-400 hover:text-white transition"
                 >
                   {showPassword ? "Hide" : "Show"}
                 </button>
@@ -117,19 +113,11 @@ export default function FayAdminLoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full mt-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-black font-semibold py-3 text-sm transition cursor-pointer"
+              className="w-full h-11 mt-2 rounded-xl bg-[#e04845] hover:bg-[#c93b38] disabled:opacity-50 text-white font-semibold text-sm shadow-[0_8px_24px_rgba(224,72,69,0.28)] active:scale-[0.99] transition cursor-pointer"
             >
-              {loading ? "Verifying Developer Access..." : "Sign In to Console →"}
+              {loading ? "Signing in..." : "Sign In"}
             </button>
           </form>
-
-          <div className="mt-6 pt-5 border-t border-white/10 flex items-center justify-between text-xs text-zinc-500">
-            <span>Role: SUPER_ADMIN / DEV</span>
-            <span className="inline-flex items-center gap-1.5 text-emerald-400">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-              Protected Route
-            </span>
-          </div>
         </div>
       </div>
     </main>

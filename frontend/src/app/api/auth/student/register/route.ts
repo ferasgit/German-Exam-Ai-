@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { connectDB } from "@/lib/mongodb";
 import Batch from "@/models/Batch";
 import User from "@/models/User";
-import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/auth";
+import { setSessionCookie, signSessionToken } from "@/lib/auth";
 
 export async function POST(req: Request) {
   try {
@@ -83,7 +83,7 @@ export async function POST(req: Request) {
       userId: student._id.toString(),
       email: student.email,
       role: student.role,
-      instituteId: batch.instituteId.toString(),
+      instituteId: batch.instituteId ? batch.instituteId.toString() : null,
     });
 
     const response = NextResponse.json(
@@ -99,15 +99,7 @@ export async function POST(req: Request) {
       { status: 201 }
     );
 
-    response.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7,
-    });
-
-    return response;
+    return setSessionCookie(response, token);
   } catch (error) {
     console.error("Student Register Error:", error);
     return NextResponse.json(
