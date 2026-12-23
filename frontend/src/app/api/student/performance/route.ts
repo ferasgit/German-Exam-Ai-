@@ -218,6 +218,7 @@ export async function GET(req: NextRequest) {
         xpAwarded: Number(att.xpAwarded || 0),
         isReplay: Boolean(att.isReplay),
         mistakes,
+        meta: att.meta ?? null,
       };
     });
 

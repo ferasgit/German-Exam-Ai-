@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "practice:gen": "tsx scripts/generatePracticeQuestions.ts",
-    "grammar:gen": "tsx scripts/generateGrammarQuestions.ts"
+    "grammar:gen": "tsx scripts/generateGrammarQuestions.ts",
+    "dict:seed": "tsx scripts/seedDictionaryWords.ts"
   },
   "dependencies": {
     "@11labs/client": "^0.2.0",

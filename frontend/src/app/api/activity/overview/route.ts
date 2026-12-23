@@ -32,6 +32,17 @@ export async function GET() {
       (att) => att.activityType === "grammar_sprint" && att.weekKey === weekKey
     );
 
+    const pairMatchAttempts = attempts.filter(
+      (att) => att.activityType === "pair_match"
+    );
+    const weeklyPairMatchCompleted = pairMatchAttempts.some(
+      (att) => att.weekKey === weekKey
+    );
+    const pairMatchHighScore = pairMatchAttempts.reduce(
+      (max, att) => Math.max(max, Number(att.score ?? 0)),
+      0
+    );
+
     const weeklySprintCompleted = Boolean(weeklySprintAttempt);
     const weeklySprintScore = weeklySprintAttempt?.score ?? 0;
     const weeklySprintTotal =
@@ -60,6 +71,8 @@ export async function GET() {
         weeklySprintScore,
         weeklySprintTotal,
         weeklySprintAccuracy,
+        weeklyPairMatchCompleted,
+        pairMatchHighScore,
         cardsMastered,
         unmasteredFlashcards,
         savedWordsCount,

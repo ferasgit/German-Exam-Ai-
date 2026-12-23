@@ -11,6 +11,22 @@ export type LevelFilter = "all" | CefrLevel;
 export type ResultFilter = "all" | "mistakes" | "correct";
 export type SortOrder = "newest" | "oldest";
 
+export interface ActivityAttemptMeta {
+  levelResults?: { level: number }[];
+  totalMoves?: number;
+  totalTimeSeconds?: number;
+  isNewHighScore?: boolean;
+}
+
+export function formatDurationCompact(seconds?: number | null): string {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) {
+    return "—";
+  }
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.round(seconds % 60);
+  return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+}
+
 export const SKILL_FILTERS: readonly { id: SkillFilter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "lesen", label: "Lesen" },

@@ -25,6 +25,8 @@ interface ActivityOverviewData {
   weeklySprintScore: number;
   weeklySprintTotal: number;
   weeklySprintAccuracy: number | null;
+  weeklyPairMatchCompleted: boolean;
+  pairMatchHighScore: number;
   cardsMastered: number;
   unmasteredFlashcards: number;
   savedWordsCount: number;
@@ -649,7 +651,7 @@ export default function ActivityPage() {
         </button>
         <button
           className="a-nav-link"
-          onClick={() => router.push("/students/Activity/remember-me")}
+          onClick={() => router.push("/students/Activity/pair-match")}
         >
           <span>Pair Match</span>
         </button>
@@ -665,9 +667,6 @@ export default function ActivityPage() {
           <div>
             <span className="a-eyebrow">Activity Space</span>
             <div className="a-top-title">{sectionTitle}</div>
-          </div>
-          <div className="a-sync-pill">
-            <span className="a-dot" /> Live MongoDB sync
           </div>
         </header>
 
@@ -772,6 +771,26 @@ export default function ActivityPage() {
                   </p>
                   <span className="a-card-link">
                     {overview?.weeklySprintCompleted ? "Replay Sprint →" : "Play Now →"}
+                  </span>
+                </button>
+
+                <button
+                  className="a-tool-card"
+                  onClick={() => router.push("/students/Activity/pair-match")}
+                >
+                  <span className="a-eyebrow">
+                    {overview?.weeklyPairMatchCompleted
+                      ? `Completed · High Score: ${overview.pairMatchHighScore} XP`
+                      : "Weekly 23-Word Challenge"}
+                  </span>
+                  <h3>Pair Match</h3>
+                  <p>
+                    Match German words to their English meanings across 5 progressive grids under 60 seconds for speed and move bonuses.
+                  </p>
+                  <span className="a-card-link">
+                    {overview?.weeklyPairMatchCompleted
+                      ? "Replay Pair Match (0 XP) →"
+                      : "Start Pair Match →"}
                   </span>
                 </button>
               </div>

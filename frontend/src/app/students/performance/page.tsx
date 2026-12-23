@@ -18,7 +18,9 @@ import {
   SORT_OPTIONS,
   filterAndSortAttempts,
   formatAttemptAnswer,
+  formatDurationCompact,
   formatPerformanceDate,
+  type ActivityAttemptMeta,
   type BoardFilter,
   type LevelFilter,
   type PerformanceCategory,
@@ -81,6 +83,7 @@ interface ActivityHistoryItem {
   xpAwarded: number;
   isReplay: boolean;
   mistakes: ActivityMistakeItem[];
+  meta?: ActivityAttemptMeta | null;
 }
 
 interface ActivitySummary {
@@ -306,7 +309,7 @@ export default function StudentPerformancePage() {
 
           <div className="st-kpi-box">
             <p className="st-kpi-label">
-              {category === "activity" ? "Completed Sprints" : "Completed Drills"}
+              {category === "activity" ? "Activity Sessions" : "Completed Drills"}
             </p>
             <p className="st-kpi-val">
               {loading && !summary
@@ -475,6 +478,13 @@ export default function StudentPerformancePage() {
             <div className="st-perf-list">
               {activityHistory.map((item) => {
                 const isExpanded = Boolean(expandedIds[item.id]);
+                const isPairMatch = item.activityType === "pair_match";
+                const levelCount = item.meta?.levelResults?.length ?? 5;
+                const totalMoves = item.meta?.totalMoves ?? 0;
+                const timeStr = formatDurationCompact(
+                  item.meta?.totalTimeSeconds
+                );
+
                 return (
                   <article key={item.id} className="st-perf-item">
                     <div className="st-perf-item-head">
@@ -490,14 +500,18 @@ export default function StudentPerformancePage() {
                           </span>
                         </div>
                         <h2 className="st-perf-title">
-                          {item.score}/{item.totalQuestions} Correct · Best Streak {item.bestStreak}
+                          {isPairMatch
+                            ? `${levelCount}/5 Levels · Score ${item.score} · ${totalMoves} Moves · ${timeStr}`
+                            : `${item.score}/${item.totalQuestions} Correct · Best Streak ${item.bestStreak}`}
                         </h2>
                       </div>
 
                       <div className="st-perf-score-wrap">
                         <div style={{ marginBottom: 6 }}>
                           {item.accuracy >= 70 ? (
-                            <span className="st-clean-pill">✓ Strong Sprint</span>
+                            <span className="st-clean-pill">
+                              {isPairMatch ? "✓ Strong Run" : "✓ Strong Sprint"}
+                            </span>
                           ) : (
                             <span className="st-review-pill">✕ Needs Review</span>
                           )}
@@ -514,21 +528,25 @@ export default function StudentPerformancePage() {
                         {item.mistakes.length > 0 ? (
                           <>
                             <div className="st-mistakes-label">
-                              Logged Mistakes ({item.mistakes.length})
+                              {isPairMatch
+                                ? `Missed Words (${item.mistakes.length})`
+                                : `Logged Mistakes (${item.mistakes.length})`}
                             </div>
                             {item.mistakes.map((m, idx) => (
                               <div key={`${m.questionId}-${idx}`} className="st-mistake-row">
                                 <div style={{ color: "#f4f4f5", fontWeight: 600 }}>
                                   {m.sentence}
                                 </div>
-                                <div className="st-mistake-wrong">
-                                  You: {m.userAnswer}
-                                </div>
+                                {!isPairMatch && (
+                                  <div className="st-mistake-wrong">
+                                    You: {m.userAnswer}
+                                  </div>
+                                )}
                                 <div className="st-mistake-fix">
-                                  Correct: {m.correctAnswer}
+                                  {isPairMatch ? `English: ${m.correctAnswer}` : `Correct: ${m.correctAnswer}`}
                                 </div>
                                 <div className="st-mistake-note">
-                                  {m.topic} · {m.translation}
+                                  {isPairMatch ? m.topic : `${m.topic} · ${m.translation}`}
                                 </div>
                               </div>
                             ))}
@@ -548,14 +566,25 @@ export default function StudentPerformancePage() {
                         className="st-details-btn"
                       >
                         {isExpanded
-                          ? "Hide Mistakes ▲"
+                          ? isPairMatch
+                            ? "Hide Missed Words ▲"
+                            : "Hide Mistakes ▲"
                           : item.mistakes.length > 0
-                            ? `View Mistakes (${item.mistakes.length}) ▼`
+                            ? isPairMatch
+                              ? `View Missed Words (${item.mistakes.length}) ▼`
+                              : `View Mistakes (${item.mistakes.length}) ▼`
                             : "View Details ▼"}
                       </button>
 
-                      <Link href="/students/Activity" className="st-retry-link">
-                        Open Activity Space &rarr;
+                      <Link
+                        href={
+                          isPairMatch
+                            ? "/students/Activity/pair-match"
+                            : "/students/Activity"
+                        }
+                        className="st-retry-link"
+                      >
+                        {isPairMatch ? "Open Pair Match →" : "Open Activity Space →"}
                       </Link>
                     </div>
                   </article>

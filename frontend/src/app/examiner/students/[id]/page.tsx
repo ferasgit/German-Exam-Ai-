@@ -17,7 +17,9 @@ import {
   SORT_OPTIONS,
   filterAndSortAttempts,
   formatAttemptAnswer,
+  formatDurationCompact,
   formatPerformanceDate,
+  type ActivityAttemptMeta,
   type BoardFilter,
   type LevelFilter,
   type PerformanceCategory,
@@ -77,6 +79,7 @@ interface ActivityAttemptItem {
   xpAwarded: number;
   isReplay: boolean;
   mistakes: ActivityMistakeItem[];
+  meta?: ActivityAttemptMeta | null;
 }
 
 type StudentDetailResponse = {
@@ -460,7 +463,7 @@ export default function ExaminerStudentDetailPage() {
                   <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/[0.07]">
                     <div className="text-[11px] uppercase tracking-wider text-zinc-400">
                       {category === "activity"
-                        ? "Completed Sprints"
+                        ? "Activity Sessions"
                         : "Completed Drills"}
                     </div>
                     <div className="text-2xl font-mono font-semibold text-white mt-1.5">
@@ -814,6 +817,13 @@ export default function ExaminerStudentDetailPage() {
                     <div className="space-y-3.5">
                       {(data.activityAttempts ?? []).map((item) => {
                         const isExpanded = Boolean(expandedIds[item.id]);
+                        const isPairMatch = item.activityType === "pair_match";
+                        const levelCount = item.meta?.levelResults?.length ?? 5;
+                        const totalMoves = item.meta?.totalMoves ?? 0;
+                        const timeStr = formatDurationCompact(
+                          item.meta?.totalTimeSeconds
+                        );
+
                         return (
                           <article
                             key={item.id}
@@ -838,7 +848,9 @@ export default function ExaminerStudentDetailPage() {
                                   </span>
                                 </div>
                                 <h3 className="text-base font-semibold text-white">
-                                  {item.score}/{item.totalQuestions} Correct · Best Streak {item.bestStreak}
+                                  {isPairMatch
+                                    ? `${levelCount}/5 Levels · Score ${item.score} · ${totalMoves} Moves · ${timeStr}`
+                                    : `${item.score}/${item.totalQuestions} Correct · Best Streak ${item.bestStreak}`}
                                 </h3>
                               </div>
 
@@ -846,7 +858,7 @@ export default function ExaminerStudentDetailPage() {
                                 <div className="mb-1.5">
                                   {item.accuracy >= 70 ? (
                                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/12 border border-emerald-500/30 text-emerald-300">
-                                      ✓ Strong Sprint
+                                      {isPairMatch ? "✓ Strong Run" : "✓ Strong Sprint"}
                                     </span>
                                   ) : (
                                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/12 border border-rose-500/30 text-rose-300">
@@ -868,7 +880,9 @@ export default function ExaminerStudentDetailPage() {
                                 {item.mistakes.length > 0 ? (
                                   <div className="space-y-2">
                                     <div className="text-[10.5px] font-bold uppercase tracking-wider text-rose-300">
-                                      Logged Mistakes ({item.mistakes.length})
+                                      {isPairMatch
+                                        ? `Missed Words (${item.mistakes.length})`
+                                        : `Logged Mistakes (${item.mistakes.length})`}
                                     </div>
                                     {item.mistakes.map((m, idx) => (
                                       <div
@@ -879,15 +893,21 @@ export default function ExaminerStudentDetailPage() {
                                           {m.sentence}
                                         </div>
                                         <div className="flex flex-wrap gap-3">
-                                          <span className="text-rose-300">
-                                            Student: {m.userAnswer}
-                                          </span>
+                                          {!isPairMatch && (
+                                            <span className="text-rose-300">
+                                              Student: {m.userAnswer}
+                                            </span>
+                                          )}
                                           <span className="text-emerald-300 font-semibold">
-                                            Correct: {m.correctAnswer}
+                                            {isPairMatch
+                                              ? `English: ${m.correctAnswer}`
+                                              : `Correct: ${m.correctAnswer}`}
                                           </span>
                                         </div>
                                         <div className="text-zinc-400">
-                                          {m.topic} · {m.translation}
+                                          {isPairMatch
+                                            ? m.topic
+                                            : `${m.topic} · ${m.translation}`}
                                         </div>
                                       </div>
                                     ))}
@@ -907,9 +927,13 @@ export default function ExaminerStudentDetailPage() {
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/50 border border-white/[0.09] text-xs font-semibold text-zinc-300 hover:text-emerald-300 hover:border-emerald-500/35 transition"
                               >
                                 {isExpanded
-                                  ? "Hide Mistakes ▲"
+                                  ? isPairMatch
+                                    ? "Hide Missed Words ▲"
+                                    : "Hide Mistakes ▲"
                                   : item.mistakes.length > 0
-                                    ? `View Mistakes (${item.mistakes.length}) ▼`
+                                    ? isPairMatch
+                                      ? `View Missed Words (${item.mistakes.length}) ▼`
+                                      : `View Mistakes (${item.mistakes.length}) ▼`
                                     : "View Details ▼"}
                               </button>
                             </div>

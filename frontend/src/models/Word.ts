@@ -1,4 +1,4 @@
-import mongoose, { Schema, models, model } from "mongoose";
+import { Schema, models, model } from "mongoose";
 
 const WordSchema = new Schema(
   {
@@ -11,7 +11,11 @@ const WordSchema = new Schema(
     category: { type: String, default: "General" }, // Daily Life, Work, Nursing, Exam
     exampleDe: { type: String, required: true },
     exampleEn: { type: String, required: true },
-    source: { type: String, enum: ["seed", "ai-generated"], default: "ai-generated" },
+    source: {
+      type: String,
+      enum: ["seed", "curated", "ai-generated"],
+      default: "ai-generated",
+    },
   },
   { timestamps: true }
 );
