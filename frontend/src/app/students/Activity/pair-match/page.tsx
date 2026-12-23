@@ -681,30 +681,39 @@ export default function PairMatchPage() {
                     {tiles.map((tile) => {
                       const isMatched = matchedWordIds.includes(tile.wordId);
                       const isOpen = openUids.includes(tile.uid);
-                      const isMismatch = mismatchUids.includes(tile.uid);
-                      const isFaceUp = isMatched || isOpen;
+                      const isWrong = mismatchUids.includes(tile.uid);
+                      const isFlipped = isMatched || isOpen || isWrong;
 
-                      let tileCls = "a-pm-tile ";
-                      if (isMatched) tileCls += "matched";
-                      else if (isMismatch) tileCls += "open mismatch";
-                      else if (isOpen) tileCls += "open";
-                      else tileCls += "hidden-face";
+                      let cardCls = "pm-card";
+                      if (isFlipped) cardCls += " is-flipped";
+                      if (isMatched) cardCls += " is-matched";
+                      if (isWrong) cardCls += " is-wrong";
 
                       return (
                         <button
                           key={tile.uid}
                           type="button"
+                          aria-pressed={isFlipped}
                           disabled={
                             phase !== "playing" ||
                             lockBoard ||
                             isMatched ||
                             isOpen
                           }
-                          className={tileCls}
+                          className={cardCls}
                           onClick={() => handleTileClick(tile)}
                         >
-                          {isFaceUp ? (
-                            <>
+                          <div className="pm-card-inner">
+                            {/* Front face (cover) */}
+                            <div className="pm-card-face pm-card-front">
+                              <span className={`a-pm-lang-badge ${tile.kind}`}>
+                                {tile.kind.toUpperCase()}
+                              </span>
+                              <span className="a-pm-tile-q">?</span>
+                            </div>
+
+                            {/* Back face (revealed word) */}
+                            <div className="pm-card-face pm-card-back">
                               <span className={`a-pm-lang-badge ${tile.kind}`}>
                                 {tile.kind.toUpperCase()}
                               </span>
@@ -725,10 +734,8 @@ export default function PairMatchPage() {
                                   tile.english
                                 )}
                               </span>
-                            </>
-                          ) : (
-                            <span className="a-pm-tile-q">?</span>
-                          )}
+                            </div>
+                          </div>
                         </button>
                       );
                     })}
