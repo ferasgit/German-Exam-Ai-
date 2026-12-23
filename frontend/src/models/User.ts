@@ -11,6 +11,9 @@ export interface IUser extends Document {
   batchId?: Types.ObjectId | null;
   status: "active" | "pending" | "suspended";
   targetLevel: "A1" | "A2" | "B1" | "B2" | "C1";
+  xp: number;
+  streak: number;
+  lastActiveAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -55,6 +58,9 @@ const UserSchema = new Schema<IUser>(
       enum: ["A1", "A2", "B1", "B2", "C1"],
       default: "B1",
     },
+    xp: { type: Number, default: 0 },
+    streak: { type: Number, default: 0 },
+    lastActiveAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
